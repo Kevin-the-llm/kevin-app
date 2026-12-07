@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kevin's face for the home screen widgets: Kevin from design/kevin-icon.svg
+     in a round tile, cut to the circle. The tile colour changes for dark mode
+     (@color/kevin_widget_face). Made from the SVG by a script; to change his
+     shape, change the SVG and make this file again. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="92dp"
+    android:height="92dp"
+    android:viewportWidth="92"
+    android:viewportHeight="92">
+    <path android:fillColor="@color/kevin_widget_face"
+        android:pathData="M0,46 a46,46 0 1,0 92,0 a46,46 0 1,0 -92,0 Z"/>
+    <group android:translateX="-8" android:translateY="-8">
+        <clip-path android:pathData="M8,54 a46,46 0 1,0 92,0 a46,46 0 1,0 -92,0 Z"/>
+        <group android:translateX="54" android:translateY="51" android:scaleX="0.335" android:scaleY="0.335">
+          <group android:translateX="-150" android:translateY="-122">
+            <path android:fillColor="#FFB5573A" android:pathData="M69.5,117.2 a80.5,80.5 0 1,0 161,0 a80.5,80.5 0 1,0 -161,0 Z"/>
+            <path android:fillColor="#FFB5573A" android:pathData="M73.5,183.2 a76.5,37.5 0 1,0 153,0 a76.5,37.5 0 1,0 -153,0 Z"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M132.4 168.6 Q122.4 224.0 108.7 214.7"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M132.4 168.6 Q122.4 224.0 108.7 214.7"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M167.6 168.6 Q177.6 224.0 191.3 215.3"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M167.6 168.6 Q177.6 224.0 191.3 215.3"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M107.5 171.3 Q83.5 229.4 50.2 219.6"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M107.5 171.3 Q83.5 229.4 50.2 219.6"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M192.5 171.3 Q216.5 229.4 249.8 221.0"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M192.5 171.3 Q216.5 229.4 249.8 221.0"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M192.5 175.1 Q216.5 237.0 249.8 234.9"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M192.5 175.1 Q216.5 237.0 249.8 234.9"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M107.5 175.1 Q83.5 237.0 50.2 234.1"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M107.5 175.1 Q83.5 237.0 50.2 234.1"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M132.4 177.8 Q122.4 242.4 108.7 248.2"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M132.4 177.8 Q122.4 242.4 108.7 248.2"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="38" android:strokeLineCap="round" android:pathData="M167.6 177.8 Q177.6 242.4 191.3 247.8"/>
+            <path android:strokeColor="#FFFA9F7C" android:strokeWidth="29" android:strokeLineCap="round" android:pathData="M167.6 177.8 Q177.6 242.4 191.3 247.8"/>
+            <path android:fillColor="#FFFA9F7C" android:pathData="M78,183.2 a72,33 0 1,0 144,0 a72,33 0 1,0 -144,0 Z"/>
+            <path android:fillColor="#FFFA9F7C" android:pathData="M74,117.2 a76,76 0 1,0 152,0 a76,76 0 1,0 -152,0 Z"/>
+            <path android:fillColor="#FFF4847A" android:pathData="M94.8,147.2 a12.2,9 0 1,0 24.4,0 a12.2,9 0 1,0 -24.4,0 Z"/>
+            <path android:fillColor="#FFF4847A" android:pathData="M180.8,147.2 a12.2,9 0 1,0 24.4,0 a12.2,9 0 1,0 -24.4,0 Z"/>
+            <path android:fillColor="#FF2A1A16" android:pathData="M114.5,125.2 a9.4,11 0 1,0 18.8,0 a9.4,11 0 1,0 -18.8,0 Z"/>
+            <path android:fillColor="#FF2A1A16" android:pathData="M166.7,125.2 a9.4,11 0 1,0 18.8,0 a9.4,11 0 1,0 -18.8,0 Z"/>
+            <path android:fillColor="#FFFFFFFF" android:pathData="M118.4,121.2 a2.8,3 0 1,0 5.6,0 a2.8,3 0 1,0 -5.6,0 Z"/>
+            <path android:fillColor="#FFFFFFFF" android:pathData="M170.5,121.2 a2.8,3 0 1,0 5.6,0 a2.8,3 0 1,0 -5.6,0 Z"/>
+            <path android:strokeColor="#FFB5573A" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M139.0 147.2 Q150.0 158.2 161.0 147.2"/>
+          </group>
+        </group>
+    </group>
+</vector>

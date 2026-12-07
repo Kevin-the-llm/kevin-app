@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget B, the square: 2 cells wide, 2 tall. It can be made larger. It
+     shows no data, so it never updates itself. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/kevin_widget_square_about"
+    android:initialLayout="@layout/kevin_widget_square"
+    android:previewLayout="@layout/kevin_widget_square"
+    android:previewImage="@drawable/kevin_widget_face"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

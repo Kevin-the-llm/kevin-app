@@ -1,0 +1,66 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kevin/nudges.dart';
+
+void main() {
+  test('a nudge has no marks that turn its words around', () {
+    final got = parsePoll(
+      '{"id":"a","time":1,"event":"message","title":"K\u202Eiv","message":"Pay \u202Ewon"}\n',
+    );
+    expect(got.single.title, 'Kiv');
+    expect(got.single.text, 'Pay won');
+  });
+
+  test('a nudge shows no words on the lock screen', () {
+    expect(
+      nudgeDetails('Pick up QA milk').visibility,
+      NotificationVisibility.secret,
+    );
+  });
+
+  test('the ntfy server is found next to the chat', () {
+    expect(
+      ntfyAddress('https://kevin.example.com'),
+      'https://ntfy.example.com',
+    );
+    expect(
+      ntfyAddress('https://kevin.example.com/'),
+      'https://ntfy.example.com',
+    );
+  });
+
+  test('only real messages are read, oldest first', () {
+    const body =
+        '{"id":"b","time":20,"event":"message","title":"Kevin","message":"Two"}\n'
+        '{"id":"k","time":15,"event":"keepalive"}\n'
+        'not json\n'
+        '{"id":"a","time":10,"event":"message","message":"One"}\n';
+    final got = parsePoll(body);
+    expect(got.map((n) => n.id), ['a', 'b']);
+    expect(got.first.title, 'Kevin');
+    expect(got.last.text, 'Two');
+  });
+
+  test('a topic login is checked before it is kept', () {
+    expect(
+      PushLogin.from({'topic': 'abc-123', 'user': 'u', 'password': 'p'})?.topic,
+      'abc-123',
+    );
+    expect(PushLogin.from({'topic': '../x'}), isNull);
+    expect(PushLogin.from({'topic': ''}), isNull);
+    expect(PushLogin.from('nope'), isNull);
+  });
+
+  test('nudges already shown are not shown again, also after a sign-out', () {
+    var seen = <String, String>{};
+    // The first time on this phone: the last 12 hours.
+    expect(sinceFor(seen, 't-me'), '12h');
+    seen = markSeen(seen, 't-me', 'abc');
+    expect(sinceFor(seen, 't-me'), 'abc');
+    // Another account on the same phone has its own place.
+    expect(sinceFor(seen, 't-other'), '12h');
+    seen = markSeen(seen, 't-other', 'xyz');
+    expect(sinceFor(seen, 't-me'), 'abc');
+    expect(sinceFor(seen, 't-other'), 'xyz');
+  });
+}

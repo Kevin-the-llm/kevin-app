@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget A, the bar (KevinWidget.kt): Kevin's face, "Ask Kevin…", and the
+     microphone. Face: open the app. Words: type. Microphone: talk. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/kevin_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_vertical"
+    android:background="@drawable/kevin_widget_bar_back"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="7dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="7dp"
+    android:paddingBottom="10dp">
+
+    <ImageView
+        android:id="@+id/kevin_widget_face"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:contentDescription="@string/kevin_widget_open"
+        android:src="@drawable/kevin_widget_face" />
+
+    <TextView
+        android:id="@+id/kevin_widget_ask"
+        android:layout_width="0dp"
+        android:layout_height="46dp"
+        android:layout_weight="1"
+        android:contentDescription="@string/kevin_widget_type"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp"
+        android:text="@string/kevin_widget_ask"
+        android:textColor="@color/kevin_widget_hint"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:id="@+id/kevin_widget_talk"
+        android:layout_width="46dp"
+        android:layout_height="49dp"
+        android:background="@drawable/kevin_widget_talk"
+        android:contentDescription="@string/kevin_widget_talk">
+
+        <ImageView
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:layout_marginBottom="3dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/kevin_widget_mic" />
+    </FrameLayout>
+</LinearLayout>

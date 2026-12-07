@@ -1,0 +1,406 @@
+package io.github.kevin_the_llm.kevin
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.AudioManager
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.AlarmClock
+import android.provider.MediaStore
+import android.view.KeyEvent
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/* What both windows of the app can do on the phone for Kevin (see
+ * lib/music.dart): music in YouTube Music, directions in Google Maps, an
+ * app's page in a store (lib/app_card_view.dart), a timer
+ * or an alarm in the clock app, and the lock of the phone. Each call answers
+ * null when it worked, or a short word for what went wrong. "photo" is the
+ * one that answers with data: a photo from the camera, or photos from the
+ * gallery. */
+open class KevinActivity : FlutterActivity() {
+    /* True while the person unlocks the phone for the panel. */
+    protected var unlocking = false
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/music")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "play" -> result.success(play(call.argument<String>("search") ?: ""))
+                    "key" -> result.success(key(call.argument<String>("action") ?: ""))
+                    "store" -> result.success(store(
+                        call.argument<String>("store") ?: "", call.argument<String>("id") ?: ""))
+                    "navigate" -> result.success(navigate(
+                        call.argument<String>("to") ?: "", call.argument<String>("mode") ?: ""))
+                    "timer" -> result.success(clock(Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, call.argument<Int>("seconds") ?: 0),
+                        call.argument<String>("label") ?: ""))
+                    "alarm" -> result.success(clock(Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, call.argument<Int>("hour") ?: 0)
+                        .putExtra(AlarmClock.EXTRA_MINUTES, call.argument<Int>("minute") ?: 0),
+                        call.argument<String>("label") ?: ""))
+                    "locked" -> result.success(
+                        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked)
+                    "unlock" -> {
+                        unlocking = true
+                        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+                            .requestDismissKeyguard(this, null)
+                        result.success(null)
+                    }
+                    "photo" -> photo(call.argument<String>("from") ?: "gallery", result)
+                    "frame" -> frame(call.argument<String>("path") ?: "", result)
+                    "openApp" -> {
+                        startActivity(Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(null)
+                    }
+                    "version" -> result.success(appVersion())
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /* The version people see on the settings page, like "3.6.3". */
+    private fun appVersion(): String? {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        return info.versionName
+    }
+
+    /* Android's standard "play from search": YouTube Music finds the best
+     * match and plays it. Android Auto and voice helpers use the same. */
+    private fun play(search: String): String? {
+        if (search.isBlank()) return "empty"
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            setPackage(YOUTUBE_MUSIC)
+            putExtra(SearchManager.QUERY, search)
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(intent)
+            pressPlayWhenLoaded()
+            null
+        } catch (e: ActivityNotFoundException) {
+            "missing"
+        }
+    }
+
+    /* A timer or an alarm in the phone's clock app, set at once: the clock
+     * app does not come to the front. */
+    private fun clock(intent: Intent, label: String): String? {
+        intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (label.isNotBlank()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        return try {
+            startActivity(intent)
+            null
+        } catch (e: ActivityNotFoundException) {
+            "missing"
+        } catch (e: SecurityException) {
+            "refused"
+        }
+    }
+
+    /* Turn-by-turn directions in Google Maps, from here to `to`. Google
+     * Maps finds the place from the words, like its own search box. */
+    private fun navigate(to: String, mode: String): String? {
+        if (to.isBlank()) return "empty"
+        val m = when (mode) {
+            "walking" -> "w"
+            "bicycling" -> "b"
+            "two-wheeler" -> "l"
+            else -> "d"
+        }
+        val intent = Intent(Intent.ACTION_VIEW,
+            android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(to) + "&mode=" + m)).apply {
+            setPackage(GOOGLE_MAPS)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(intent)
+            null
+        } catch (e: ActivityNotFoundException) {
+            "missing"
+        }
+    }
+
+    /* An app's page in a store. "play" opens the Play Store app (or the Play
+     * web page when the Play Store app is missing). "fdroid" opens the
+     * owner's F-Droid store: the first F-Droid client in FDROID_CLIENTS that is on
+     * the phone. Other stores (Aurora, Amazon) also open market:// links, so
+     * no app outside that list is used. The id was
+     * checked in Dart; it is checked here again, so no other link can open. */
+    private fun store(store: String, id: String): String? {
+        if (!Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$").matches(id)) return "bad"
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + id))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (store == "fdroid") {
+            val handlers = packageManager.queryIntentActivities(market, 0)
+                .map { it.activityInfo.packageName }.toSet()
+            val client = FDROID_CLIENTS.firstOrNull { it in handlers } ?: return "missing"
+            return try {
+                startActivity(market.setPackage(client))
+                null
+            } catch (e: ActivityNotFoundException) {
+                "missing"
+            }
+        }
+        if (store != "play") return "bad"
+        return try {
+            startActivity(Intent(market).setPackage(PLAY_STORE))
+            null
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=" + id))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                null
+            } catch (e: ActivityNotFoundException) {
+                "missing"
+            }
+        }
+    }
+
+    /* YouTube Music finds and loads the song from a search, but it does not
+     * always start it. So the app presses "play" (not "play/pause", which
+     * would stop a song that did start) until music sounds, for 12 seconds
+     * at most. The press goes to YouTube Music only: a general media press
+     * goes to the app that played sound last, which can be another app. */
+    private fun pressPlayWhenLoaded() {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val main = Handler(Looper.getMainLooper())
+        var tries = 0
+        val check = object : Runnable {
+            override fun run() {
+                if (audio.isMusicActive || tries >= 8) return
+                tries++
+                pressIn(YOUTUBE_MUSIC, KeyEvent.KEYCODE_MEDIA_PLAY)
+                main.postDelayed(this, 1500)
+            }
+        }
+        main.postDelayed(check, 2500)
+    }
+
+    /* A media button press for one app only, as its own media button
+     * receiver gets it from headphones. */
+    private fun pressIn(app: String, code: Int) {
+        for (way in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON)
+                .setPackage(app)
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(way, code)))
+        }
+    }
+
+    private fun press(audio: AudioManager, code: Int) {
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    /* A media button press, as from headphones: it goes to the app that
+     * plays music now. Volume goes up or down two steps. */
+    private fun key(action: String): String? {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        when (action) {
+            "volume_up", "volume_down" -> {
+                val way = if (action == "volume_up") AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                repeat(2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, way, AudioManager.FLAG_SHOW_UI) }
+            }
+            else -> {
+                val code = when (action) {
+                    "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                    // "Play again" means Kevin's music, so only YouTube Music.
+                    "resume" -> { pressIn(YOUTUBE_MUSIC, KeyEvent.KEYCODE_MEDIA_PLAY); return null }
+                    "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+                    "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    else -> return "unknown"
+                }
+                press(audio, code)
+            }
+        }
+        return null
+    }
+
+    // --- a photo for Kevin ---------------------------------------------------
+
+    private var photoWait: MethodChannel.Result? = null
+
+    /* Opens the camera, or the phone's photo picker. The answer comes in
+     * onActivityResult. Neither needs a permission: the camera app takes the
+     * photo and the picker gives only the photos the person picks. The
+     * picker lets the person pick up to [MAX_PICK] photos at once. */
+    private fun photo(from: String, result: MethodChannel.Result) {
+        photoWait?.success(null)
+        photoWait = result
+        val camera = from == "camera"
+        val intent = if (camera) {
+            File(cacheDir, PhotoProvider.FILE).delete()
+            val uri = PhotoProvider.uri(this)
+            Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .also { it.clipData = ClipData.newRawUri("", uri) }
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            val most = minOf(MAX_PICK, MediaStore.getPickImagesMaxLimit())
+            Intent(MediaStore.ACTION_PICK_IMAGES).also {
+                if (most > 1) it.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, most)
+            }
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        try {
+            startActivityForResult(intent, if (camera) TAKE_PHOTO else PICK_PHOTO)
+        } catch (e: ActivityNotFoundException) {
+            photoWait = null
+            result.success(mapOf("error" to "missing"))
+        }
+    }
+
+    @Deprecated("FlutterActivity still delivers results here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != TAKE_PHOTO && requestCode != PICK_PHOTO) return
+        val result = photoWait ?: return
+        photoWait = null
+        val taken = File(cacheDir, PhotoProvider.FILE)
+        if (requestCode == PICK_PHOTO) {
+            val uris = picked(data)
+            if (resultCode != Activity.RESULT_OK || uris.isEmpty()) {
+                result.success(null)
+                return
+            }
+            // Several photos: {"photos": [photo, ...]}. A photo that cannot
+            // be read is left out; with none left it is "unreadable".
+            Thread {
+                val photos = uris.mapNotNull { uri ->
+                    try { shrink(uri) } catch (e: Exception) { null }
+                }
+                val out = if (photos.isEmpty()) mapOf("error" to "unreadable")
+                          else mapOf("photos" to photos)
+                runOnUiThread { result.success(out) }
+            }.start()
+            return
+        }
+        val uri = Uri.fromFile(taken)
+        if (resultCode != Activity.RESULT_OK) {
+            taken.delete()
+            result.success(null)
+            return
+        }
+        Thread {
+            val out = try { shrink(uri) } catch (e: Exception) { mapOf("error" to "unreadable") }
+            taken.delete()
+            runOnUiThread { result.success(out) }
+        }.start()
+    }
+
+    /* The photos the picker gave back, in the order picked: several come in
+     * clipData, one may come only in data. At most [MAX_PICK]. */
+    private fun picked(data: Intent?): List<Uri> {
+        if (data == null) return emptyList()
+        val clip = data.clipData
+        val uris = if (clip != null && clip.itemCount > 0) {
+            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        } else {
+            listOfNotNull(data.data)
+        }
+        return uris.distinct().take(MAX_PICK)
+    }
+
+    /* A frame of the live camera (live_eye.dart): the JPEG that the camera
+     * wrote into the app's cache, made small and new like a photo. The file
+     * is deleted after. Only a file in the app's own cache is read. */
+    private fun frame(path: String, result: MethodChannel.Result) {
+        val file = File(path)
+        val inCache = try {
+            file.canonicalPath.startsWith(cacheDir.canonicalPath + File.separator)
+        } catch (e: Exception) { false }
+        if (!inCache) {
+            result.success(mapOf("error" to "unreadable"))
+            return
+        }
+        Thread {
+            val out = try { shrink(Uri.fromFile(file), FRAME_SIDE) }
+                      catch (e: Exception) { mapOf("error" to "unreadable") }
+            file.delete()
+            runOnUiThread { result.success(out) }
+        }.start()
+    }
+
+    /* The photo as a JPEG of at most [maxSide] pixels on its long side, turned
+     * the right way up. A new JPEG has no EXIF data, so the place where the
+     * photo was taken does not go to the server. */
+    private fun shrink(uri: Uri, maxSide: Int = MAX_SIDE): Map<String, Any> {
+        val bitmap: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
+            val source = if (uri.scheme == "file") ImageDecoder.createSource(File(uri.path!!))
+                         else ImageDecoder.createSource(contentResolver, uri)
+            // ImageDecoder turns the photo by its EXIF orientation itself.
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val w = info.size.width
+                val h = info.size.height
+                val scale = minOf(1.0, maxSide.toDouble() / maxOf(w, h))
+                if (scale < 1.0) decoder.setTargetSize(maxOf(1, (w * scale).toInt()), maxOf(1, (h * scale).toInt()))
+            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+            val raw = contentResolver.openInputStream(uri)!!.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }!!
+            val turn = contentResolver.openInputStream(uri)!!.use {
+                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            }
+            val scale = minOf(1f, maxSide.toFloat() / maxOf(raw.width, raw.height))
+            val m = Matrix().apply { postScale(scale, scale); postRotate(turn) }
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+        }
+        val bytes = ByteArrayOutputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)
+            it.toByteArray()
+        }
+        return mapOf("bytes" to bytes, "width" to bitmap.width, "height" to bitmap.height)
+    }
+
+    companion object {
+        const val TAKE_PHOTO = 4101
+        const val PICK_PHOTO = 4102
+        const val MAX_SIDE = 2048
+        const val MAX_PICK = 10
+        // A live camera frame is smaller: it goes with every sentence.
+        const val FRAME_SIDE = 768
+        const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
+        const val GOOGLE_MAPS = "com.google.android.apps.maps"
+        const val PLAY_STORE = "com.android.vending"
+        /* F-Droid clients that can hold the owner's store, in order. */
+        val FDROID_CLIENTS = listOf("org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify")
+    }
+}

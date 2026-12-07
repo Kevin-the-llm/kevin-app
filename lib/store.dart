@@ -1,0 +1,195 @@
+// What the app remembers between starts: the server address, the login and
+// the choices on the settings page. All live in SecureBox: AES-256-GCM with
+// a key in Android's Keystore, so no part of it relies on RSA.
+// The password is never stored; only the server's own refresh cookie is.
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:secure_box/secure_box.dart';
+
+class Store {
+  static const _s = SecureBox();
+
+  /// Where 3.6.158 and older kept everything. Read once, to move it over.
+  static const _oldStorage = FlutterSecureStorage();
+  static const _moved = 'moved-to-secure-box';
+  static const _server = 'server', _cookie = 'refresh';
+  static const _push = 'push', _seen = 'push-seen', _aloud = 'aloud';
+  static const _look = 'look', _textSize = 'text-size';
+  static const _nudgesOff = 'nudges-off';
+  static const _micOff = 'mic-off', _cameraOff = 'camera-off';
+
+  static Future<String?> server() => _s.read(key: _server);
+  static Future<void> setServer(String v) => _s.write(key: _server, value: v);
+  static Future<String?> cookie() => _s.read(key: _cookie);
+  static Future<void> setCookie(String? v) =>
+      v == null ? _s.delete(key: _cookie) : _s.write(key: _cookie, value: v);
+
+  /// This person's own phone topic and its login (nudges.dart).
+  static Future<Map<String, dynamic>?> pushLogin() async {
+    final v = await _s.read(key: _push);
+    if (v == null) return null;
+    try {
+      final m = jsonDecode(v);
+      return m is Map<String, dynamic> ? m : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Future<void> setPushLogin(Map<String, String>? v) => v == null
+      ? _s.delete(key: _push)
+      : _s.write(key: _push, value: jsonEncode(v));
+
+  /// Kevin reads his answers out loud, also to a typed message.
+  static Future<bool> aloud() async {
+    try {
+      return await _s.read(key: _aloud) == '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setAloud(bool v) async {
+    try {
+      await _s.write(key: _aloud, value: v ? '1' : '0');
+    } catch (_) {
+      // Not saved: the switch still works until the app closes.
+    }
+  }
+
+  /// "light", "dark" or "phone" (the phone's own choice).
+  static Future<String?> look() => _readOrNull(_look);
+  static Future<void> setLook(String v) => _writeOrSkip(_look, v);
+
+  /// "small", "normal" or "large".
+  static Future<String?> textSize() => _readOrNull(_textSize);
+  static Future<void> setTextSize(String v) => _writeOrSkip(_textSize, v);
+
+  /// True when the person stopped nudges on this phone.
+  static Future<bool> nudgesOff() async => await _readOrNull(_nudgesOff) == '1';
+  static Future<void> setNudgesOff(bool v) =>
+      _writeOrSkip(_nudgesOff, v ? '1' : '0');
+
+  /// True when the person turned the microphone off for Kevin. A storage
+  /// that cannot be read counts as off: Kevin must not listen by mistake.
+  static Future<bool> micOff() => _offOrBroken(_micOff);
+
+  /// False when the phone could not save the choice.
+  static Future<bool> setMicOff(bool v) => _save(_micOff, v ? '1' : '0');
+
+  /// True when the person turned the camera off for Kevin, or when the
+  /// storage cannot be read.
+  static Future<bool> cameraOff() => _offOrBroken(_cameraOff);
+  static Future<bool> setCameraOff(bool v) => _save(_cameraOff, v ? '1' : '0');
+
+  /// Run at every start (app, assistant panel, background check) before any
+  /// other read: it moves what an older app saved into SecureBox.
+  static Future<void> prepare() async {
+    if (await _readOrNull(_moved) == '1') return;
+    await guardLostChoices();
+    await _moveOldValues();
+  }
+
+  /// When the storage upgrade lost the data an older app saved, the
+  /// microphone and camera start off: a lost "off" must not turn into "on".
+  static Future<void> guardLostChoices() async {
+    try {
+      final status = await _oldStorage.checkUpgradeStatus();
+      if (!_oldDataLost(status.state)) return;
+      await _oldStorage.deleteAll();
+      await _oldStorage.write(key: _micOff, value: '1');
+      await _oldStorage.write(key: _cameraOff, value: '1');
+    } catch (_) {
+      // If the old storage is unreadable, _moveOldValues keeps both off.
+    }
+  }
+
+  /// Copies every old value into SecureBox, then empties the old storage.
+  /// The login moves too, so nobody has to sign in again.
+  static Future<void> _moveOldValues() async {
+    try {
+      final oldValues = await _oldStorage.readAll();
+      for (final entry in oldValues.entries) {
+        await _s.write(key: entry.key, value: entry.value);
+      }
+      await _s.write(key: _moved, value: '1');
+      await _oldStorage.deleteAll();
+    } catch (_) {
+      // Tried again at the next start; nothing old is deleted until all moved.
+      // Until then the box may be empty, and an empty mic-off reads as "on".
+      await _keepOffUnlessChosen(_micOff);
+      await _keepOffUnlessChosen(_cameraOff);
+    }
+  }
+
+  /// Saves "off" for [key] when SecureBox holds no choice for it yet.
+  static Future<void> _keepOffUnlessChosen(String key) async {
+    try {
+      if (await _s.read(key: key) == null) {
+        await _s.write(key: key, value: '1');
+      }
+    } catch (_) {
+      // A box that cannot be read already counts as off (_offOrBroken).
+    }
+  }
+
+  static bool _oldDataLost(SecureStorageUpgradeState state) {
+    if (state == SecureStorageUpgradeState.legacyDataUnreadable) return true;
+    if (state == SecureStorageUpgradeState.legacyDataDiscarded) return true;
+    return false;
+  }
+
+  static Future<bool> _offOrBroken(String key) async {
+    try {
+      return await _s.read(key: key) == '1';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<bool> _save(String key, String value) async {
+    try {
+      await _s.write(key: key, value: value);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// A settings choice. A storage that does not answer means "not chosen".
+  static Future<String?> _readOrNull(String key) async {
+    try {
+      return await _s.read(key: key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _writeOrSkip(String key, String value) async {
+    try {
+      await _s.write(key: key, value: value);
+    } catch (_) {
+      // Not saved: the choice still works until the app closes.
+    }
+  }
+
+  /// For each phone topic, the last nudge already shown (ntfy's message
+  /// id). Kept after a sign-out, so a new sign-in does not show the same
+  /// nudges again.
+  static Future<Map<String, String>> pushSeen() async {
+    final v = await _s.read(key: _seen);
+    if (v == null) return {};
+    try {
+      final m = jsonDecode(v);
+      return m is Map
+          ? {for (final e in m.entries) '${e.key}': '${e.value}'}
+          : {};
+    } on FormatException {
+      return {};
+    }
+  }
+
+  static Future<void> setPushSeen(Map<String, String> v) =>
+      _s.write(key: _seen, value: jsonEncode(v));
+}

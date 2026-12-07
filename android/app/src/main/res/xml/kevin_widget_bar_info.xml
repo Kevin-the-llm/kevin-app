@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget A, the bar: 4 cells wide, 1 tall. It can be made wider or
+     narrower, not taller. It shows no data, so it never updates itself. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/kevin_widget_bar_about"
+    android:initialLayout="@layout/kevin_widget_bar"
+    android:previewLayout="@layout/kevin_widget_bar"
+    android:previewImage="@drawable/kevin_widget_face"
+    android:minWidth="250dp"
+    android:minHeight="56dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="56dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

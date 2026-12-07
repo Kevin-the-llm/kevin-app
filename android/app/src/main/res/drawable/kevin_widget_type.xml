@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The type button of the square widget: a soft pill, like the app's
+     second buttons. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/kevin_widget_chip"/>
+    <corners android:radius="100dp"/>
+</shape>

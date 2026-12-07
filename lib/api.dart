@@ -1,0 +1,1148 @@
+// Talks to the chat backend (LibreChat) the way its own web page does.
+//
+// Two things here are not obvious:
+//  * The backend refuses clients whose User-Agent is not a browser's.
+//  * A reply is not streamed here. The app posts the message, asks every two
+//    seconds whether the reply is finished, then reads the conversation.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'app_card.dart';
+import 'music.dart';
+import 'photo.dart';
+
+import 'dart:math';
+import 'dart:typed_data';
+
+const _userAgent =
+    'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) '
+    'Chrome/130.0.0.0 Mobile Safari/537.36';
+const _noParent = '00000000-0000-0000-0000-000000000000';
+
+/// The tools whose output may start music, maps or the clock.
+const deviceServers = {'music', 'maps', 'clock'};
+
+class ApiError implements Exception {
+  ApiError(this.status, this.message);
+  final int status;
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Thrown when the saved login no longer works.
+class SignedOut extends ApiError {
+  SignedOut() : super(401, 'Please sign in again.');
+}
+
+/// The errand server's owner-only doors refuse this account: it is not in
+/// the server's owner list. The login itself is fine: it was just renewed.
+class NotForThisAccount extends ApiError {
+  NotForThisAccount() : super(401, 'Errands are for the owners\' accounts.');
+}
+
+class Conversation {
+  // The title is made from the chat's words: no marks that turn it around.
+  Conversation(this.id, String title, this.updatedAt, {this.archived = false})
+    : title = withoutDirectionMarks(title);
+  final String id;
+  final String title;
+  final DateTime? updatedAt;
+
+  /// In the "Home" list (home_chats.dart), not the normal one.
+  final bool archived;
+}
+
+/// What the errand server's quick door did (Api.quick): Kevin's answer, and
+/// "weather" or "home" (Home Assistant; "lights" from an older server).
+class QuickAnswer {
+  const QuickAnswer(this.text, this.kind);
+  final String text;
+  final String kind;
+
+  /// Something Home Assistant did or answered ("home"; "lights" from an
+  /// older server).
+  bool get house => kind == 'home' || kind == 'lights';
+
+  /// The tools a chat model answer would have used for the same ask.
+  List<String> get tools => house ? const ['home'] : const [];
+}
+
+/// The sender of a saved quick answer from the house (Home Assistant).
+const quickHomeSender = 'Kevin (home)';
+
+class Message {
+  Message({
+    required this.id,
+    required this.fromUser,
+    required this.text,
+    required this.tools,
+    required this.pictures,
+    required this.failed,
+    this.videos = const [],
+    this.music = const [],
+    this.apps = const [],
+  });
+  final String id;
+  final bool fromUser;
+  final String text;
+  final List<String> tools;
+  final List<String> pictures; // paths on the server, e.g. /images/...
+  final bool failed;
+
+  /// Clips Kevin made: paths on the server, `/videos/<signature>/<file>`.
+  /// The picture with the same number in [pictures] is the clip's first frame.
+  final List<String> videos;
+
+  /// What Kevin asked the music app on this device to do (music.dart).
+  final List<MusicStep> music;
+
+  /// Store cards for apps Kevin found (app_card.dart), from the tool output.
+  final List<AppCard> apps;
+
+  // The exact form of a clip's address, and any text that looks like a link
+  // to one (the model sometimes changes a letter when it copies the link).
+  static final _clip = RegExp(r'/videos/[0-9a-f]{32}/kevin_\d{5}_\.mp4');
+  static final _clipLink = RegExp(
+    r'(\[[^\]]*\]\()?(https?://[^\s)]+)?/videos/[^\s)]*\.mp4\)?',
+  );
+
+  static Message fromJson(Map<String, dynamic> m) {
+    final text = StringBuffer();
+    final tools = <String>[];
+    final videos = <String>[];
+    final music = <MusicStep>[];
+    final apps = <AppCard>[];
+    for (final part in (m['content'] as List? ?? const [])) {
+      if (part is! Map) continue;
+      if (part['type'] == 'text') {
+        final t = part['text'];
+        final s = t is String ? t : (t is Map ? '${t['value'] ?? ''}' : '');
+        if (s.isNotEmpty) {
+          if (text.isNotEmpty) text.write('\n\n');
+          text.write(s);
+        }
+      } else if (part['type'] == 'tool_call') {
+        final name = '${(part['tool_call'] as Map?)?['name'] ?? ''}';
+        // "search_wikipedia_mcp_wikipedia" -> "wikipedia". The music tools
+        // live on the errand server, but what they do is music.
+        final tool = name.split('_mcp_').first;
+        final server = tool == 'play_music' || tool == 'control_music'
+            ? 'music'
+            : tool == 'navigate'
+            ? 'maps'
+            : tool == 'set_timer' || tool == 'set_alarm'
+            ? 'clock'
+            : tool == 'find_app'
+            ? 'apps'
+            : name.contains('_mcp_')
+            ? name.split('_mcp_').last
+            : name;
+        if (server.isNotEmpty && !tools.contains(server)) tools.add(server);
+        // The tool's own words hold the true address of a clip.
+        final raw = (part['tool_call'] as Map?)?['output'];
+        if (raw is String) {
+          // Chips and cards show names from emails and stores: no marks.
+          final out = withoutDirectionMarks(raw);
+          for (final m in _clip.allMatches(out)) {
+            if (!videos.contains(m[0])) videos.add(m[0]!);
+          }
+          // Device steps only from the errand server's device tools: a web
+          // page or an email in another tool's output could fake one.
+          if (deviceServers.contains(server)) {
+            final step = musicStep(out);
+            if (step != null) music.add(step);
+          }
+          // Cards only from find_app: another tool's output can hold text
+          // other people wrote (a web page, an email), which could fake one.
+          if (tool == 'find_app') {
+            for (final c in appCards(out)) {
+              if (!apps.contains(c)) apps.add(c);
+            }
+          }
+        }
+      }
+    }
+    if (text.isEmpty && m['text'] is String) text.write(m['text']);
+    // A quick answer from the house (Api.saveQuick) has no tool call; its
+    // sender says where it came from. This only sorts the chat lists.
+    if (m['isCreatedByUser'] != true &&
+        m['sender'] == quickHomeSender &&
+        tools.isEmpty) {
+      tools.add('home');
+    }
+    var shown = text.toString().replaceAll(spokenHint, '');
+    if (m['isCreatedByUser'] != true) {
+      if (videos.isEmpty) {
+        videos.addAll({for (final m in _clip.allMatches(shown)) m[0]!});
+      }
+      // The app shows a player; the bare link in the text is only noise.
+      if (videos.isNotEmpty) {
+        shown = shown
+            .replaceAll(_clipLink, '')
+            .replaceAll(RegExp(r'\n{3,}'), '\n\n');
+      }
+    }
+    final pictures = <String>[
+      for (final a in (m['attachments'] as List? ?? const []))
+        if (a is Map && a['filepath'] is String && a['width'] != null)
+          a['filepath'] as String,
+      // A photo the person sent with the message.
+      for (final f in (m['files'] as List? ?? const []))
+        if (f is Map &&
+            f['filepath'] is String &&
+            '${f['type']}'.startsWith('image/'))
+          f['filepath'] as String,
+    ];
+    return Message(
+      id: '${m['messageId']}',
+      fromUser: m['isCreatedByUser'] == true,
+      text: withoutDirectionMarks(shown).trim(),
+      tools: tools,
+      pictures: pictures,
+      failed: m['error'] == true || _hasErrorPart(m['content']),
+      videos: videos,
+      music: m['isCreatedByUser'] == true ? const [] : music,
+      apps: m['isCreatedByUser'] == true ? const [] : apps,
+    );
+  }
+}
+
+class Errand {
+  Errand(this.id, this.text, this.state, this.lastResult);
+  final String id;
+  final String text; // what it does, in plain words (written by the server)
+  final String state; // "live" or "waiting" (for a person's yes)
+  final String? lastResult;
+}
+
+class Approval {
+  Approval(this.id, this.question, this.host);
+  final String id;
+  final String question;
+  final String host;
+}
+
+/// Added to what a person SAYS to Kevin, so that his answer is good to hear:
+/// short, and with nothing a voice cannot say. The chat does not show it.
+const spokenHint =
+    '(Spoken conversation: answer in one to three short '
+    'sentences that sound natural out loud. No lists, no markdown, no emoji.)';
+
+enum WeatherSky { clear, cloudy, rain, snow, storm, fog, wind }
+
+/// What the sky does now at home. The server picks the word.
+class Weather {
+  const Weather(this.sky, {this.temp, this.unit = 'F', this.text = ''});
+  final WeatherSky sky;
+  final num? temp;
+  final String unit, text;
+
+  /// Water comes down: Kevin takes his umbrella.
+  bool get wet => sky == WeatherSky.rain || sky == WeatherSky.storm;
+
+  /// A few words for the top of the home screen: "41°F · Light Rain".
+  String get label => [
+    if (temp != null) '${temp!.round()}°$unit',
+    if (text.isNotEmpty) text,
+  ].join(' · ');
+
+  static Weather? from(dynamic json) {
+    if (json is! Map) return null;
+    for (final sky in WeatherSky.values) {
+      if (sky.name == json['sky']) {
+        final temp = json['temp'];
+        return Weather(
+          sky,
+          temp: temp is num ? temp : null,
+          unit: '${json['unit'] ?? 'F'}',
+          text: '${json['text'] ?? ''}',
+        );
+      }
+    }
+    return null;
+  }
+}
+
+class ActivityItem {
+  ActivityItem(this.at, this.what, this.detail, {this.n});
+  final DateTime? at;
+
+  /// The row number on the server; needed to undo the row.
+  final int? n;
+  final String what;
+  final String detail;
+}
+
+/// True when LibreChat saved the reply as an error: newer versions keep
+/// `error: false` and put the error in a content part of type "error".
+bool _hasErrorPart(dynamic content) {
+  if (content is! List) return false;
+  for (final part in content) {
+    if (part is Map && part['type'] == 'error') return true;
+  }
+  return false;
+}
+
+/// [text] without the marks that turn text around (U+202A to U+202E,
+/// U+2066 to U+2069): a reply could use them to hide words or fake a link.
+String withoutDirectionMarks(String text) =>
+    text.replaceAll(RegExp('[\u202A-\u202E\u2066-\u2069]'), '');
+
+/// True when the newest message is Kevin's reply and it failed: then there
+/// is nothing more to wait for.
+bool replyFailed(List<Message> all) =>
+    all.isNotEmpty && !all.last.fromUser && all.last.failed;
+
+/// The Kevin server's address as a person typed it, cleaned up: the first
+/// scheme kept (the box starts with https://) and any one typed after it
+/// dropped, no path or slash after the host. Null when it is not an
+/// address: no host, a scheme other than https (http would send the password
+/// in the clear), or a host with a space, a % or a broken scheme in it.
+String? cleanServerAddress(String typed) {
+  var s = typed.trim();
+  // A scheme with one or more slashes, also a broken one like "https:/".
+  final scheme = RegExp(r'^([a-z][a-z0-9+.-]*):/+', caseSensitive: false);
+  final first = scheme.firstMatch(s);
+  final kind = (first?.group(1) ?? 'https').toLowerCase();
+  if (kind != 'https') return null;
+  while (scheme.hasMatch(s)) {
+    s = s.replaceFirst(scheme, '');
+  }
+  final u = Uri.tryParse('$kind://$s');
+  if (u == null || u.host.isEmpty) return null;
+  var host = u.host.toLowerCase();
+  if (host.contains('%') || host == 'http' || host == 'https') return null;
+  // Uri.host drops the brackets of an IPv6 address; an address needs them.
+  if (host.contains(':')) host = '[$host]';
+  final port = u.hasPort ? ':${u.port}' : '';
+  return '$kind://$host$port';
+}
+
+/// The errand runner lives next to the chat: same home server, same login,
+/// first label of the host name swapped ("kevin.x" -> "errands.x").
+String errandsAddress(String chatBase) {
+  final u = Uri.parse(chatBase);
+  final labels = u.host.split('.');
+  if (labels.length < 2) return chatBase;
+  labels[0] = 'errands';
+  return u
+      .replace(host: labels.join('.'))
+      .toString()
+      .replaceAll(RegExp(r'/+$'), '');
+}
+
+class Api {
+  Api(String base, {this.refreshCookie, this.onRefreshCookie, this.savedCookie})
+    : base = base.replaceAll(RegExp(r'/+$'), '');
+
+  final String base;
+  String? refreshCookie;
+  final void Function(String?)? onRefreshCookie;
+
+  /// Reads the renewal key that is saved on the phone. The app and the
+  /// assistant panel run side by side, and each renewal replaces the key: so
+  /// before a renewal, each takes the newest key the other one may have saved.
+  final Future<String?> Function()? savedCookie;
+  String? _token;
+  Map<String, dynamic>? _spec;
+  final _http = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+
+  bool get hasLogin => refreshCookie != null;
+
+  Future<(int, dynamic, List<Cookie>)> _raw(
+    String method,
+    String path, {
+    Object? body,
+    bool auth = true,
+    String? cookie,
+    String? at,
+  }) async {
+    final req = await _http.openUrl(method, Uri.parse('${at ?? base}$path'));
+    req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    if (auth && _token != null) {
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+    }
+    if (cookie != null) req.headers.set(HttpHeaders.cookieHeader, cookie);
+    if (body != null) {
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode(body)));
+    }
+    final res = await req.close().timeout(const Duration(seconds: 60));
+    final text = await utf8.decodeStream(res);
+    dynamic json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      json = text;
+    }
+    return (res.statusCode, json, res.cookies);
+  }
+
+  /// [_raw], and for a GET one more try when the connection broke. After
+  /// the app was in the background, the phone has often closed the saved
+  /// connection, and only the first request finds out. A GET changes
+  /// nothing on the server, so asking twice is safe; a POST is never sent
+  /// twice.
+  Future<(int, dynamic, List<Cookie>)> _again(
+    String method,
+    String path, {
+    Object? body,
+    String? at,
+  }) async {
+    try {
+      return await _raw(method, path, body: body, at: at);
+    } on IOException {
+      if (method != 'GET') rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return _raw(method, path, body: body, at: at);
+    }
+  }
+
+  void _keepRefresh(List<Cookie> cookies) {
+    for (final c in cookies) {
+      if (c.name == 'refreshToken' && c.value.isNotEmpty) {
+        refreshCookie = 'refreshToken=${c.value}';
+        onRefreshCookie?.call(refreshCookie);
+      }
+    }
+  }
+
+  /// True when the address answers like the chat backend.
+  Future<bool> reachable() async {
+    final (status, _, _) = await _raw('GET', '/health', auth: false);
+    return status == 200;
+  }
+
+  Future<void> login(String email, String password) async {
+    final (status, json, cookies) = await _raw(
+      'POST',
+      '/api/auth/login',
+      auth: false,
+      body: {'email': email.trim(), 'password': password},
+    );
+    if (status == 429) {
+      throw ApiError(status, 'Too many tries. Wait five minutes.');
+    }
+    if (status != 200 || json is! Map || json['token'] is! String) {
+      throw ApiError(status, 'Wrong email or password.');
+    }
+    _token = json['token'] as String;
+    _keepRefresh(cookies);
+  }
+
+  /// A renewal that is on its way. Calls that need a login at the same
+  /// time wait for this one: the server replaces the renewal key each time,
+  /// so a second renewal with the old key fails, and that signed people out.
+  Future<void>? _renewing;
+
+  Future<void> _refresh() =>
+      _renewing ??= _renew().whenComplete(() => _renewing = null);
+
+  Future<String?> _saved() async {
+    try {
+      return await savedCookie?.call();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _renew() async {
+    refreshCookie = await _saved() ?? refreshCookie;
+    if (refreshCookie == null) throw SignedOut();
+    var (status, json, cookies) = await _raw(
+      'POST',
+      '/api/auth/refresh',
+      auth: false,
+      cookie: refreshCookie,
+    );
+    if (status == 401 || status == 403) {
+      // The other side renewed in this same moment: its key is the new one.
+      final newer = await _saved();
+      if (newer != null && newer != refreshCookie) {
+        refreshCookie = newer;
+        (status, json, cookies) = await _raw(
+          'POST',
+          '/api/auth/refresh',
+          auth: false,
+          cookie: refreshCookie,
+        );
+      }
+    }
+    if (status == 200 && json is Map && json['token'] is String) {
+      _token = json['token'] as String;
+      _keepRefresh(cookies);
+      return;
+    }
+    // Only a clear "no" ends the login. A server that is starting up or busy
+    // (502, 503) is not a reason to sign the person out.
+    if (status == 200 || status == 401 || status == 403) {
+      refreshCookie = null;
+      onRefreshCookie?.call(null);
+      throw SignedOut();
+    }
+    throw ApiError(status, 'The server is busy. Try again in a minute.');
+  }
+
+  Future<void> logout() async {
+    try {
+      await _raw('POST', '/api/auth/logout', cookie: refreshCookie);
+    } catch (_) {
+      // Signing out must work with no network too.
+    }
+    _token = null;
+    refreshCookie = null;
+    onRefreshCookie?.call(null);
+  }
+
+  /// One call with the login kept fresh: a missing or expired token is renewed
+  /// once, then the call is repeated.
+  Future<dynamic> _call(
+    String method,
+    String path, {
+    Object? body,
+    String? at,
+  }) async {
+    if (_token == null) await _refresh();
+    var (status, json, _) = await _again(method, path, body: body, at: at);
+    if (status == 401) {
+      await _refresh();
+      (status, json, _) = await _again(method, path, body: body, at: at);
+    }
+    // The renewal worked, so a second 401 from the errand server is not
+    // "signed out": the door is not this account's, or the server could
+    // not check the login right now.
+    if (status == 401 && at != null) throw await _errandRefusal(path);
+    if (status == 401) throw SignedOut();
+    if (status >= 400) {
+      final why = json is Map
+          ? '${json['message'] ?? json['error'] ?? json}'
+          : '$json';
+      throw ApiError(status, why.length > 200 ? why.substring(0, 200) : why);
+    }
+    return json;
+  }
+
+  /// Why the errand server said 401 after a good renewal. Only a plain "not an
+  /// owner" from its role door (open to every account) means this account
+  /// may not use errands; anything else means it could not check the login just now.
+  Future<ApiError> _errandRefusal(String path) async {
+    final notNow = ApiError(
+      503,
+      'The errand server cannot check your login now.',
+    );
+    if (path == '/api/voice/role') return notNow;
+    try {
+      final role = await _call('GET', '/api/voice/role', at: _errands);
+      if (role is Map && role['parent'] == false) return NotForThisAccount();
+    } on SignedOut {
+      rethrow; // the login ended during the check
+    } catch (_) {
+      // Not answered: below.
+    }
+    return notNow;
+  }
+
+  /// The one model entry this account may use, as the server defines it.
+  Future<Map<String, dynamic>> _defaultSpec() async {
+    if (_spec != null) return _spec!;
+    List models(dynamic cfg) =>
+        ((cfg as Map)['modelSpecs'] as Map?)?['list'] as List? ?? [];
+    var list = models(await _call('GET', '/api/config'));
+    if (list.isEmpty) {
+      // The server gives this page to everybody, so an old login is not
+      // refused here: the answer only has no models in it. Get a new login
+      // and ask one more time before the app says that there is no model.
+      await _refresh();
+      list = models(await _call('GET', '/api/config'));
+    }
+    if (list.isEmpty) throw ApiError(500, 'The server offers no model.');
+    final pick = list.firstWhere(
+      (s) => s is Map && s['default'] == true,
+      orElse: () => list.first,
+    );
+    return _spec = Map<String, dynamic>.from(pick as Map);
+  }
+
+  /// The chats, newest first. [archived]: the "Home" list instead.
+  Future<List<Conversation>> conversations({bool archived = false}) async {
+    final json = await _call(
+      'GET',
+      '/api/convos?sortBy=updatedAt&sortDirection=desc&limit=50'
+          '${archived ? '&isArchived=true' : ''}',
+    );
+    final list = json is Map ? (json['conversations'] as List? ?? []) : [];
+    return [
+      for (final c in list)
+        if (c is Map)
+          Conversation(
+            '${c['conversationId']}',
+            '${c['title'] ?? 'New chat'}',
+            DateTime.tryParse('${c['updatedAt'] ?? ''}')?.toLocal(),
+            archived: archived,
+          ),
+    ];
+  }
+
+  /// Puts a chat in the "Home" list ([on]) or back in the normal one.
+  Future<void> archive(String conversationId, bool on) => _call(
+    'POST',
+    '/api/convos/archive',
+    body: {
+      'arg': {'conversationId': conversationId, 'isArchived': on},
+    },
+  );
+
+  Future<List<Message>> messages(String conversationId) async {
+    final json = await _call('GET', '/api/messages/$conversationId');
+    final list = json is List ? json : const [];
+    return [
+      for (final m in list)
+        if (m is Map) Message.fromJson(Map<String, dynamic>.from(m)),
+    ];
+  }
+
+  /// Sends [text]. Returns the conversation id (new for a first message).
+  /// [spoken]: the person said it, and Kevin's answer will be read out loud.
+  /// [files]: photos sent with the message, as [sendPhoto] gave them.
+  Future<String> send(
+    String text, {
+    String? conversationId,
+    String? parentMessageId,
+    bool spoken = false,
+    List<Map<String, dynamic>>? files,
+  }) async {
+    if (spoken) text = '$text\n\n$spokenHint';
+    final spec = await _defaultSpec();
+    final preset = Map<String, dynamic>.from(spec['preset'] as Map? ?? {});
+    final endpoint = '${preset['endpoint']}';
+    final body = <String, dynamic>{
+      'text': text,
+      'sender': 'User',
+      'isCreatedByUser': true,
+      'parentMessageId': parentMessageId ?? _noParent,
+      'conversationId': conversationId,
+      'messageId': _uuid(),
+      'error': false,
+      'endpoint': endpoint,
+      'endpointType': 'custom',
+      'model': preset['model'],
+      'modelLabel': preset['modelLabel'],
+      'spec': spec['name'],
+      'maxContextTokens': preset['maxContextTokens'],
+      'key': 'never',
+      'isTemporary': false,
+      'isRegenerate': false,
+      'isContinued': false,
+      'ephemeralAgent': {'mcp': spec['mcpServers'] ?? const []},
+      'timezone': DateTime.now().timeZoneName,
+      'clientRequestId': _uuid(),
+      'generationProtocolVersion': 2,
+      if (files != null && files.isNotEmpty) 'files': files,
+    }..removeWhere((_, v) => v == null);
+    final json = await _call('POST', '/api/agents/chat/$endpoint', body: body);
+    final id = json is Map
+        ? (json['conversationId'] ?? json['streamId'])
+        : null;
+    if (id is! String) throw ApiError(500, 'The server did not start a reply.');
+    return id;
+  }
+
+  /// The errand server's quick door: the weather now, or one sentence for
+  /// Home Assistant's own matcher ("turn on the TV"), done in about a second
+  /// without the chat model. Returns Kevin's
+  /// answer, or null when the ask is not one of those (then ask [send]).
+  /// It never throws and never signs out: on any trouble the chat model
+  /// gets the ask, as before.
+  Future<QuickAnswer?> quick(String text) async {
+    try {
+      final json = await _call(
+        'POST',
+        '/api/quick',
+        body: {'text': text},
+        at: _errands,
+      ).timeout(quickPatience);
+      if (json is Map && json['handled'] == true && json['text'] is String) {
+        final said = withoutDirectionMarks(json['text'] as String).trim();
+        return said.isEmpty ? null : QuickAnswer(said, '${json['kind'] ?? ''}');
+      }
+    } catch (_) {
+      // Not handled. The chat model gets the ask.
+    }
+    return null;
+  }
+
+  /// How long [quick] may take before the ask goes to the chat model. The
+  /// server gives Home Assistant 5 seconds to connect and 5 to answer, and
+  /// says "it was slow" itself after that, so it always answers before this.
+  /// Giving up first could make the model do the same thing a second time.
+  static Duration quickPatience = const Duration(seconds: 15);
+
+  /// Saves a quick ask and its answer into the chat [conversationId], so
+  /// they are there like any other message. The chat server can only save
+  /// into a chat that already exists, so a new chat keeps them on the
+  /// screen only. Returns the id of the saved answer, or null when the
+  /// answer is not saved (then the ask may be, alone, as a side branch).
+  Future<String?> saveQuick(
+    String conversationId, {
+    required String? parentMessageId,
+    required String ask,
+    required QuickAnswer answer,
+  }) async {
+    try {
+      final spec = await _defaultSpec();
+      final preset = Map<String, dynamic>.from(spec['preset'] as Map? ?? {});
+      final askId = _uuid(), answerId = _uuid();
+      final common = {
+        'conversationId': conversationId,
+        'endpoint': '${preset['endpoint']}',
+        'model': preset['model'],
+      };
+      await _call(
+        'POST',
+        '/api/messages/$conversationId',
+        body: {
+          ...common,
+          'messageId': askId,
+          'parentMessageId': parentMessageId ?? _noParent,
+          'text': ask,
+          'sender': 'User',
+          'isCreatedByUser': true,
+        },
+      );
+      await _call(
+        'POST',
+        '/api/messages/$conversationId',
+        body: {
+          ...common,
+          'messageId': answerId,
+          'parentMessageId': askId,
+          'text': answer.text,
+          // Marks an answer from the house, so the chat still sorts into the
+          // Home list (home_chats.dart). The text alone holds no tool.
+          'sender': answer.house
+              ? quickHomeSender
+              : '${preset['modelLabel'] ?? 'Kevin'}',
+          'isCreatedByUser': false,
+        },
+      );
+      return answerId;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Puts a photo on the chat server, for the next message. Kevin sees it
+  /// with the message; the picture tool can change it. Returns what [send]
+  /// needs in `files`.
+  Future<Map<String, dynamic>> sendPhoto(Photo photo) async {
+    if (_token == null) await _refresh();
+    var (status, json) = await _postPhoto(photo);
+    if (status == 401) {
+      await _refresh();
+      (status, json) = await _postPhoto(photo);
+    }
+    if (status == 401) throw SignedOut();
+    if (status >= 400 || json is! Map || json['filepath'] is! String) {
+      throw ApiError(status, 'The photo could not be sent.');
+    }
+    return {
+      for (final k in const ['file_id', 'filepath', 'type', 'width', 'height'])
+        k: json[k],
+    };
+  }
+
+  Future<(int, dynamic)> _postPhoto(Photo photo) async {
+    final spec = await _defaultSpec();
+    final preset = spec['preset'] as Map? ?? const {};
+    final boundary = 'kevin-${_uuid()}';
+    final fields = {
+      'file_id': _uuid(),
+      'endpoint': '${preset['endpoint']}',
+      'endpointType': 'custom',
+      'width': '${photo.width}',
+      'height': '${photo.height}',
+      'message_file': 'true',
+    };
+    final body = BytesBuilder(copy: false);
+    fields.forEach(
+      (k, v) => body.add(
+        utf8.encode(
+          '--$boundary\r\n'
+          'Content-Disposition: form-data; name="$k"\r\n\r\n$v\r\n',
+        ),
+      ),
+    );
+    body.add(
+      utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="file"; filename="photo.jpg"\r\n'
+        'Content-Type: image/jpeg\r\n\r\n',
+      ),
+    );
+    body.add(photo.bytes);
+    body.add(utf8.encode('\r\n--$boundary--\r\n'));
+    final req = await _http.postUrl(Uri.parse('$base/api/files/images'));
+    req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    if (_token != null) {
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+    }
+    req.headers.set(
+      HttpHeaders.contentTypeHeader,
+      'multipart/form-data; boundary=$boundary',
+    );
+    req.add(body.takeBytes());
+    final res = await req.close().timeout(const Duration(seconds: 120));
+    final text = await utf8.decodeStream(res);
+    try {
+      return (res.statusCode, jsonDecode(text));
+    } on FormatException {
+      return (res.statusCode, text);
+    }
+  }
+
+  /// True while the server is still writing the reply.
+  Future<bool> replying(String conversationId) async {
+    final json = await _call(
+      'GET',
+      '/api/agents/chat/status/$conversationId?generationProtocolVersion=2',
+    );
+    return json is Map && json['active'] == true;
+  }
+
+  // --- errands (a second small server, same login) ---------------------------
+
+  String get _errands => errandsAddress(base);
+
+  Future<List<Errand>> errands() async {
+    final json = await _call('GET', '/api/errands', at: _errands);
+    return [
+      for (final e in (json is List ? json : const []))
+        if (e is Map)
+          Errand(
+            '${e['id']}',
+            withoutDirectionMarks('${e['text']}'),
+            '${e['state']}',
+            e['last_result'] is String
+                ? withoutDirectionMarks(e['last_result'] as String)
+                : null,
+          ),
+    ];
+  }
+
+  Future<void> undoErrand(String id) =>
+      _call('DELETE', '/api/errands/$id', at: _errands);
+
+  Future<List<Approval>> approvals() async {
+    final json = await _call('GET', '/api/approvals', at: _errands);
+    return [
+      for (final a in (json is List ? json : const []))
+        if (a is Map)
+          Approval(
+            '${a['id']}',
+            withoutDirectionMarks('${a['question']}'),
+            withoutDirectionMarks('${a['host']}'),
+          ),
+    ];
+  }
+
+  Future<void> answerApproval(String id, bool allow) =>
+      _call('POST', '/api/approvals/$id', body: {'allow': allow}, at: _errands);
+
+  /// This person's own phone topic and its login, for nudges.
+  Future<dynamic> pushLogin() => _call('GET', '/api/push', at: _errands);
+
+  Future<List<ActivityItem>> activity() async {
+    final json = await _call('GET', '/api/activity', at: _errands);
+    return [
+      for (final a in (json is List ? json : const []))
+        if (a is Map)
+          ActivityItem(
+            DateTime.tryParse('${a['at']}')?.toLocal(),
+            '${a['what']}',
+            withoutDirectionMarks('${a['detail'] ?? ''}'),
+            n: a['n'] is int ? a['n'] as int : null,
+          ),
+    ];
+  }
+
+  /// One call that carries sound: [wav] or [json] goes in, bytes come back.
+  Future<Uint8List> _sound(String path, {Uint8List? wav, Object? json}) async {
+    Future<(int, Uint8List)> once() async {
+      final req = await _http.openUrl('POST', Uri.parse('$_errands$path'));
+      req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+      if (_token != null) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+      }
+      final body = wav ?? Uint8List.fromList(utf8.encode(jsonEncode(json)));
+      req.headers.contentType = wav != null
+          ? ContentType('audio', 'wav')
+          : ContentType.json;
+      req.contentLength = body.length;
+      req.add(body);
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      final got = BytesBuilder(copy: false);
+      await for (final part in res) {
+        got.add(part);
+      }
+      return (res.statusCode, got.takeBytes());
+    }
+
+    if (_token == null) await _refresh();
+    var (status, bytes) = await once();
+    if (status == 401) {
+      await _refresh();
+      (status, bytes) = await once();
+    }
+    if (status == 401) throw SignedOut();
+    if (status >= 400) throw ApiError(status, 'The voice server said no.');
+    return bytes;
+  }
+
+  /// The words in one recorded sentence ([wav]: 16 kHz, 16 bit, one channel).
+  /// Empty when nothing was understood. The home server does the hearing.
+  Future<String> hear(Uint8List wav) async {
+    final json = jsonDecode(
+      utf8.decode(await _sound('/api/voice/stt', wav: wav)),
+    );
+    return json is Map ? '${json['text'] ?? ''}'.trim() : '';
+  }
+
+  /// The sound of [text] in Kevin's voice, as a .wav file.
+  Future<Uint8List> say(String text, {String? voice}) =>
+      _sound('/api/voice/tts', json: {'text': text, 'voice': ?voice});
+
+  /// Kevin's voice for this account, and the voices to pick from.
+  Future<VoiceChoice> voiceChoice() async => VoiceChoice.fromJson(
+    await _call('GET', '/api/voice/choice', at: _errands),
+  );
+
+  /// Pick Kevin's voice for this account.
+  Future<VoiceChoice> chooseVoice(String id) async => VoiceChoice.fromJson(
+    await _call('POST', '/api/voice/choice', body: {'voice': id}, at: _errands),
+  );
+
+  /// The weather at home, or null when the server has none. The home screen
+  /// works without it, so no error leaves this call but a lost login.
+  Future<Weather?> weather() async {
+    try {
+      return Weather.from(await _call('GET', '/api/weather', at: _errands));
+    } on SignedOut {
+      rethrow;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Take back a to-do item or a calendar event Kevin added.
+  Future<void> undoActivity(int n) =>
+      _call('POST', '/api/activity/$n/undo', at: _errands);
+
+  /// Stop nudges that contain [word].
+  Future<void> muteNudges(String word) =>
+      _call('POST', '/api/mutes', body: {'word': word}, at: _errands);
+
+  /// The words that stop a nudge for this person, sorted.
+  Future<List<String>> mutedWords() async {
+    final json = await _call('GET', '/api/mutes', at: _errands);
+    if (json is! List) return [];
+    return [
+      for (final word in json)
+        if (word is String) word,
+    ];
+  }
+
+  /// Nudges that contain [word] are allowed again.
+  Future<void> unmuteNudges(String word) => _call(
+    'POST',
+    '/api/mutes',
+    body: {'word': word, 'stop': false},
+    at: _errands,
+  );
+
+  /// This person's quiet hours: when Kevin does not buzz their phone.
+  Future<QuietHours> quietHours() async =>
+      QuietHours.fromJson(await _call('GET', '/api/quiet', at: _errands));
+
+  /// This person's own quiet hours, in whole hours (0 to 23).
+  Future<QuietHours> setQuietHours(int from, int to) async =>
+      QuietHours.fromJson(
+        await _call(
+          'POST',
+          '/api/quiet',
+          body: {'from': from, 'to': to},
+          at: _errands,
+        ),
+      );
+
+  /// Back to the household's quiet hours.
+  Future<QuietHours> useHouseQuietHours() async => QuietHours.fromJson(
+    await _call('POST', '/api/quiet', body: {'reset': true}, at: _errands),
+  );
+
+  /// Where this person's weather is for: their own ZIP code, or the house.
+  Future<WeatherPlace> weatherPlace() async =>
+      WeatherPlace.fromJson(await _call('GET', '/api/place', at: _errands));
+
+  /// This person's weather by ZIP code. A wrong ZIP code is an ApiError: 400
+  /// for one that is not 5 digits, 404 for one the server does not know.
+  Future<WeatherPlace> setWeatherPlace(String zip) async =>
+      WeatherPlace.fromJson(
+        await _call('POST', '/api/place', body: {'zip': zip}, at: _errands),
+      );
+
+  /// Back to the house's weather.
+  Future<WeatherPlace> useHouseWeather() async => WeatherPlace.fromJson(
+    await _call('POST', '/api/place', body: {'reset': true}, at: _errands),
+  );
+
+  /// The email of the signed-in account, or null when the server sends none.
+  Future<String?> accountEmail() async {
+    final json = await _call('GET', '/api/user');
+    if (json is! Map) return null;
+    final email = json['email'];
+    return email is String && email.isNotEmpty ? email : null;
+  }
+
+  /// The bytes of one picture: for the full-screen view, saving and sharing.
+  Future<Uint8List> picture(String path) =>
+      _bytesAt('$base$path', () => pictureHeaders);
+
+  /// Headers for a byte read from the errand server: the login only.
+  Map<String, String> get errandHeaders => {
+    HttpHeaders.userAgentHeader: _userAgent,
+    if (_token != null) HttpHeaders.authorizationHeader: 'Bearer $_token',
+  };
+
+  /// GET bytes with [headers] (read again after a renewed login).
+  Future<Uint8List> _bytesAt(
+    String url,
+    Map<String, String> Function() headers,
+  ) async {
+    for (var attempt = 0; ; attempt++) {
+      final req = await _http.getUrl(Uri.parse(url));
+      headers().forEach(req.headers.set);
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      if (res.statusCode == 200) {
+        final out = BytesBuilder(copy: false);
+        await for (final chunk in res) {
+          out.add(chunk);
+        }
+        return out.takeBytes();
+      }
+      await res.drain<void>();
+      // The login for pictures is short-lived. Renew it one time.
+      if (res.statusCode == 401 && attempt == 0) {
+        await _refresh();
+        continue;
+      }
+      if (res.statusCode == 401) throw SignedOut();
+      throw ApiError(res.statusCode, 'The picture could not be loaded.');
+    }
+  }
+
+  /// The bytes of one clip. No login is sent: the clip's address is signed,
+  /// and it is served by the picture server, not by the chat server.
+  Future<Uint8List> video(String path) async {
+    final req = await _http.getUrl(Uri.parse('$base$path'));
+    req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+    final res = await req.close().timeout(const Duration(seconds: 120));
+    if (res.statusCode != 200) {
+      await res.drain<void>();
+      throw ApiError(res.statusCode, 'The video could not be loaded.');
+    }
+    final out = BytesBuilder(copy: false);
+    await for (final chunk in res) {
+      out.add(chunk);
+    }
+    return out.takeBytes();
+  }
+
+  /// Headers a picture request needs.
+  Map<String, String> get pictureHeaders {
+    final h = {HttpHeaders.userAgentHeader: _userAgent};
+    final token = _token, cookie = refreshCookie;
+    if (token != null) h[HttpHeaders.authorizationHeader] = 'Bearer $token';
+    if (cookie != null) h[HttpHeaders.cookieHeader] = cookie;
+    return h;
+  }
+}
+
+String _uuid() {
+  final r = List<int>.generate(16, (_) => _rng.nextInt(256));
+  r[6] = (r[6] & 0x0f) | 0x40;
+  r[8] = (r[8] & 0x3f) | 0x80;
+  final h = r.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
+      '${h.substring(16, 20)}-${h.substring(20)}';
+}
+
+final _rng = Random.secure();
+
+/// When Kevin holds nudges and news for this person: from [from] o'clock up
+/// to [to] o'clock, local time. [own] is false for the household's hours.
+class QuietHours {
+  const QuietHours(this.from, this.to, {required this.own});
+  final int from, to;
+  final bool own;
+
+  static QuietHours fromJson(dynamic json) {
+    if (json is! Map) throw ApiError(0, 'The server sent no quiet hours.');
+    final start = json['from'], end = json['to'];
+    if (start is! int ||
+        end is! int ||
+        start < 0 ||
+        start > 23 ||
+        end < 0 ||
+        end > 23) {
+      throw ApiError(0, 'The server sent no quiet hours.');
+    }
+    return QuietHours(start, end, own: json['own'] == true);
+  }
+}
+
+/// Where a person's weather is for: [zip] when they chose one, else the house.
+class WeatherPlace {
+  const WeatherPlace(this.zip);
+  final String? zip;
+
+  bool get own => zip != null;
+
+  static WeatherPlace fromJson(dynamic json) {
+    if (json is! Map) throw ApiError(0, 'The server sent no weather place.');
+    final zip = json['zip'];
+    if (zip is String && RegExp(r'^[0-9]{5}$').hasMatch(zip)) {
+      return WeatherPlace(zip);
+    }
+    return const WeatherPlace(null);
+  }
+}
+
+/// One of Kevin's voices: its id for the server, its name for a person.
+class KevinVoice {
+  const KevinVoice(this.id, this.name);
+  final String id, name;
+}
+
+/// The voice that counts for this account, and the ones to pick from.
+class VoiceChoice {
+  const VoiceChoice(this.voice, this.choices);
+  final String voice;
+  final List<KevinVoice> choices;
+
+  static VoiceChoice fromJson(dynamic json) {
+    if (json is! Map || json['voice'] is! String || json['choices'] is! List) {
+      throw ApiError(0, 'The server sent no voices.');
+    }
+    final choices = <KevinVoice>[];
+    for (final c in json['choices'] as List) {
+      if (c is Map && c['id'] is String && c['name'] is String) {
+        choices.add(KevinVoice(c['id'] as String, c['name'] as String));
+      }
+    }
+    return VoiceChoice(json['voice'] as String, choices);
+  }
+}

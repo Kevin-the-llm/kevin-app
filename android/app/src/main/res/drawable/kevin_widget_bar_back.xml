@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bar widget: a round-ended card with a darker line under it, like the
+     cards in the app. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/kevin_widget_edge"/>
+            <corners android:radius="100dp"/>
+        </shape>
+    </item>
+    <item android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/kevin_widget_tile"/>
+            <corners android:radius="100dp"/>
+        </shape>
+    </item>
+</layer-list>

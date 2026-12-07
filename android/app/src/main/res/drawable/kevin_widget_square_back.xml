@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The square widget: a card with round corners and a darker line under it,
+     like the cards in the app. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/kevin_widget_edge"/>
+            <corners android:radius="30dp"/>
+        </shape>
+    </item>
+    <item android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/kevin_widget_tile"/>
+            <corners android:radius="30dp"/>
+        </shape>
+    </item>
+</layer-list>
