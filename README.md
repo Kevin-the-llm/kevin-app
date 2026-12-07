@@ -74,8 +74,8 @@ GitHub release named after the version. Raise the build number after the `+`
 too, because Android installs only a higher one over an older build.
 
 The signing key is never in the repository. It comes from four repository
-secrets: `ANDROID_KEYSTORE_BASE64` (the `.jks` file, base64-encoded),
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+secrets: `ANDROID_SIGNING_KEYSTORE_BASE64` (the `.jks` file, base64-encoded),
+`ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS` and `ANDROID_SIGNING_KEY_PASSWORD`.
 Keep an offline copy of the keystore: a phone accepts an update only when it
 is signed with the same key.
 

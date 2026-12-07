@@ -4,10 +4,10 @@
 #   sign-apk.sh <unsigned.apk> <signed.apk>
 #
 # The key comes from the environment, never from a file in the repository:
-#   ANDROID_KEYSTORE_BASE64   the keystore (.jks), base64-encoded
-#   ANDROID_KEYSTORE_PASSWORD its password
-#   ANDROID_KEY_ALIAS         the key's alias in the keystore
-#   ANDROID_KEY_PASSWORD      the key's password
+#   ANDROID_SIGNING_KEYSTORE_BASE64   the keystore (.jks), base64-encoded
+#   ANDROID_SIGNING_STORE_PASSWORD its password
+#   ANDROID_SIGNING_KEY_ALIAS         the key's alias in the keystore
+#   ANDROID_SIGNING_KEY_PASSWORD      the key's password
 set -euo pipefail
 
 unsigned_apk="$1"
@@ -22,14 +22,14 @@ find_apksigner() {
 
 keystore_file=$(mktemp --suffix=.jks)
 trap 'rm -f "$keystore_file"' EXIT
-echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_file"
+echo "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$keystore_file"
 
 apksigner=$(find_apksigner)
 "$apksigner" sign \
   --ks "$keystore_file" \
-  --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-  --ks-key-alias "$ANDROID_KEY_ALIAS" \
-  --key-pass env:ANDROID_KEY_PASSWORD \
+  --ks-pass env:ANDROID_SIGNING_STORE_PASSWORD \
+  --ks-key-alias "$ANDROID_SIGNING_KEY_ALIAS" \
+  --key-pass env:ANDROID_SIGNING_KEY_PASSWORD \
   --out "$signed_apk" \
   "$unsigned_apk"
 "$apksigner" verify --print-certs "$signed_apk"
