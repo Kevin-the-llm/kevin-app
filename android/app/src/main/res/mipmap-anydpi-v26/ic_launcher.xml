@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two layers, so the phone can cut the icon to its own shape (round,
+     square, ...) and Kevin still fills it. With one flat picture, Android
+     shrinks the picture and puts it in a circle. Kevin's whole head sits in
+     the middle part that every shape shows. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>

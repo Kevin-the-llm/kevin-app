@@ -1,0 +1,104 @@
+# Kevin for Android
+
+The Android app for [Kevin](https://github.com/kevin-the-llm), a self-hosted
+assistant for a household. It talks to the chat server and the errand server
+that [kevin-deploy](https://github.com/kevin-the-llm/kevin-deploy) installs.
+It works with the LibreChat chat server.
+
+## What it has
+
+- **Home.** Kevin says hello and shows what waits for you: his questions
+  (with Allow and Deny), what he found, and how many things he watches.
+  His questions are asked here and never in the chat, so Kevin cannot
+  answer his own question.
+- **Chats.** Talk to Kevin. Pictures and clips he makes show in the chat.
+  Tap a picture to open it alone; there you can zoom, save it to the phone,
+  or share it.
+- **Talk.** A spoken conversation, with an optional live camera: Kevin sees
+  what you show him.
+- **Errands.** What Kevin watches for you ("tell me when this page
+  changes", "remind me tomorrow at 5"). Each errand has an Undo button.
+- **Activity.** Everything the errand server did for you, newest first.
+- **Nudges.** Short reminders a few times a day, with muted words and your
+  own quiet hours.
+- **Home screen widgets.** "Ask Kevin", a bar, and "Kevin", a square. The
+  microphone opens Kevin's small panel over the home screen, and he listens.
+  The widgets show no data and never use the network themselves.
+
+Errands, nudges, muted words and quiet hours are for the server's owners
+(the `owners` list in the chart). Other accounts can chat and talk.
+
+## Install
+
+Download the APK from [Releases](https://github.com/kevin-the-llm/kevin-app/releases)
+and check it against its `.sha256` file, or add the release page to an app
+like Obtainium. Then:
+
+1. Type the address of your Kevin chat, for example `https://kevin.example.com`.
+2. Sign in with your chat account's email and password.
+
+The app finds the other servers next to the chat by changing the first part
+of its name: the errand server is at `errands.example.com` and the push
+server at `ntfy.example.com`. The chart's defaults use the same names.
+
+The app trusts only the certificate authorities that the phone trusts, so the
+servers need a certificate from a public authority, such as Let's Encrypt.
+
+## Build it yourself
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release
+```
+
+The app needs Flutter 3.50.2 (`scripts/install-flutter.sh` installs it on
+Linux). `scripts/validate.sh` runs every check that a pull request must pass.
+
+`tool/live_check.dart` runs the app's server code against a real server,
+without a phone:
+
+```bash
+SERVER=https://kevin.example.com EMAIL=... PASSWORD=... dart run tool/live_check.dart
+```
+
+`tool/screenshots_test.dart` makes pictures of the real screens with a fake
+server.
+
+## Releases
+
+A new `version` in `pubspec.yaml`, merged to `main`, makes a release: the
+workflow builds the APK, signs it, and publishes it with its checksum on a
+GitHub release named after the version. Raise the build number after the `+`
+too, because Android installs only a higher one over an older build.
+
+The signing key is never in the repository. It comes from four repository
+secrets: `ANDROID_SIGNING_KEYSTORE_BASE64` (the `.jks` file, base64-encoded),
+`ANDROID_SIGNING_STORE_PASSWORD`, `ANDROID_SIGNING_KEY_ALIAS` and `ANDROID_SIGNING_KEY_PASSWORD`.
+Keep an offline copy of the keystore: a phone accepts an update only when it
+is signed with the same key.
+
+To ship your own build under your own name, change `applicationId` in
+`android/app/build.gradle.kts` and sign it with your own key.
+
+## Parts
+
+- `lib/api.dart`: all talk with the two servers.
+- `lib/main.dart`: setup, sign-in, chat list, chat.
+- `lib/voice.dart`: the spoken talk and the assistant panel.
+- `lib/errands.dart`: the Errands, Approvals and Activity tabs.
+- `lib/nudges.dart`: the nudge check in the background.
+- `lib/store.dart`: what the app remembers (server address, login cookie).
+- `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
+- `android/.../KevinWidget.kt`: the two home screen widgets.
+
+## Kevin, the octopus
+
+Kevin is drawn by code (`lib/kevin_avatar.dart`): no picture file and no
+package. He is flat, but he can turn, wave, walk, think and cheer.
+
+## License
+
+Apache-2.0. The Nunito font is under the SIL Open Font License
+(`assets/fonts/Nunito-OFL.txt`).

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The talk button: coral with a darker line under it, like the app's main
+     buttons. Round when it is square, a pill when it is wide. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/kevin_widget_coral_edge"/>
+            <corners android:radius="100dp"/>
+        </shape>
+    </item>
+    <item android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/kevin_widget_coral"/>
+            <corners android:radius="100dp"/>
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widgets in dark mode: Kevin's dark colours from
+     lib/look.dart. -->
+<resources>
+    <color name="kevin_widget_tile">#FF2F211C</color>
+    <color name="kevin_widget_edge">#FF120B09</color>
+    <color name="kevin_widget_face">#FF3A2620</color>
+    <color name="kevin_widget_hint">#FFC9AC9E</color>
+    <color name="kevin_widget_coral">#FFF0603F</color>
+    <color name="kevin_widget_coral_edge">#FF9E3518</color>
+    <color name="kevin_widget_chip">#FF46322B</color>
+    <color name="kevin_widget_chip_ink">#FFFFC9B3</color>
+</resources>

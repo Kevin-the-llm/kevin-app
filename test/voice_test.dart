@@ -1,0 +1,1202 @@
+// The spoken talk with Kevin: where a sentence starts and ends, and the
+// round of listen, think and talk, with a fake microphone and speaker.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kevin/api.dart';
+import 'package:kevin/app_card.dart';
+import 'package:kevin/app_card_view.dart';
+import 'package:kevin/kevin_avatar.dart';
+import 'package:kevin/live_eye.dart';
+import 'package:kevin/main.dart';
+import 'package:kevin/music.dart';
+import 'package:kevin/photo.dart';
+import 'package:kevin/settings.dart';
+import 'package:kevin/voice.dart';
+
+import 'screens_test.dart' show FakeApi;
+
+/// [ms] of sound that is as loud as [height] (0 = no sound at all).
+Uint8List sound(int ms, [int height = 0]) {
+  final data = ByteData(Ear.rate * ms ~/ 1000 * 2);
+  for (var i = 0; i < data.lengthInBytes ~/ 2; i++) {
+    data.setInt16(i * 2, i.isEven ? height : -height, Endian.little);
+  }
+  return data.buffer.asUint8List();
+}
+
+Uint8List join(List<Uint8List> parts) =>
+    (BytesBuilder()..add([for (final p in parts) ...p])).takeBytes();
+
+/// Gives [all] to the ear in parts of [size] bytes. -> the sentences found.
+List<Uint8List> feed(Ear ear, Uint8List all, [int size = 1024]) => [
+  for (var at = 0; at < all.length; at += size)
+    ear.hear(
+      Uint8List.sublistView(
+        all,
+        at,
+        at + size > all.length ? all.length : at + size,
+      ),
+    ),
+].whereType<Uint8List>().toList();
+
+class FakeVoice implements VoiceDevice {
+  bool mic = true, hold = false, disposed = false, noSound = false;
+  int listens = 0, cuts = 0, stops = 0, asks = 0;
+  final played = <String>[];
+  StreamController<Uint8List>? _sound;
+  Completer<void>? _playing;
+
+  /// A person says one sentence into the microphone: [loud] ms of talk, then
+  /// [after] ms of quiet.
+  void speak({int loud = 700, int after = 1100}) {
+    _sound!.add(sound(400));
+    _sound!.add(sound(loud, 8000));
+    _sound!.add(sound(after));
+  }
+
+  @override
+  Future<bool> allowed() async {
+    asks++;
+    return mic;
+  }
+
+  @override
+  Future<Stream<Uint8List>> listen() async {
+    listens++;
+    return (_sound = StreamController<Uint8List>()).stream;
+  }
+
+  /// When set, turning the microphone off waits for it.
+  Completer<void>? stopGate;
+
+  @override
+  Future<void> stopListening() async {
+    stops++;
+    final gate = stopGate;
+    if (gate != null) await gate.future;
+    unawaited(_sound?.close());
+  }
+
+  @override
+  Future<void> play(Uint8List wav) async {
+    if (noSound) throw StateError('the phone cannot play this');
+    played.add(utf8.decode(wav));
+    if (hold) await (_playing = Completer<void>()).future;
+  }
+
+  @override
+  Future<void> stopPlaying() async {
+    cuts++;
+    if (!(_playing?.isCompleted ?? true)) _playing!.complete();
+  }
+
+  @override
+  void dispose() => disposed = true;
+}
+
+/// A camera that gives the frames in [frames], one each time, then none.
+class FakeEye implements LiveEye {
+  String? refuse; // the words when the camera cannot start
+  String? flipRefuse; // the words when the other camera cannot start
+  bool flipKills = false; // and the first camera does not come back
+  @override
+  bool on = false;
+  int starts = 0, flips = 0;
+  final frames = <Photo?>[];
+
+  @override
+  Future<String?> start() async {
+    starts++;
+    if (refuse == null) on = true;
+    return refuse;
+  }
+
+  @override
+  Widget view() => const SizedBox(width: 300, height: 200, key: Key('eye'));
+
+  @override
+  Future<String?> flip() async {
+    flips++;
+    if (flipRefuse != null && flipKills) on = false;
+    return flipRefuse;
+  }
+
+  @override
+  Future<Photo?> frame() async => frames.isEmpty ? null : frames.removeAt(0);
+
+  @override
+  Future<void> stop() async => on = false;
+}
+
+void main() {
+  group('the ear', () {
+    test('for a voice, a pause of a second does not end the sentence', () {
+      final ear = Ear(endMs: 2000);
+      expect(
+        feed(
+          ear,
+          join([sound(400), sound(700, 8000), sound(1100), sound(1500, 8000)]),
+        ),
+        isEmpty,
+      );
+      expect(ear.talking, isTrue);
+      expect(feed(ear, sound(2100)), hasLength(1));
+      expect(ear.lastTalkMs, inInclusiveRange(2200, 2400));
+    });
+
+    test('a quiet room is not a sentence', () {
+      final ear = Ear();
+      expect(feed(ear, sound(5000)), isEmpty);
+      expect(ear.talking, isFalse);
+      expect(ear.level, 0);
+    });
+
+    test('a sentence starts with sound and ends after a second of quiet', () {
+      final ear = Ear();
+      expect(feed(ear, join([sound(400), sound(700, 8000)])), isEmpty);
+      expect(ear.talking, isTrue);
+      expect(ear.level, greaterThan(0.9));
+      final got = feed(ear, sound(1100));
+      expect(got, hasLength(1));
+      expect(ear.talking, isFalse);
+      final wav = got.single;
+      expect(utf8.decode(wav.sublist(0, 4)), 'RIFF');
+      final head = ByteData.sublistView(wav);
+      expect(head.getUint32(24, Endian.little), 16000);
+      expect(head.getUint16(22, Endian.little), 1);
+      expect(head.getUint16(34, Endian.little), 16);
+      expect(head.getUint32(40, Endian.little), wav.length - 44);
+      // A little before the words, the words, and the second of quiet.
+      final ms = (wav.length - 44) / 2 / 16;
+      expect(ms, inInclusiveRange(1700, 2100));
+    });
+
+    test('a pause in the middle of a sentence does not end it', () {
+      final ear = Ear();
+      final got = feed(
+        ear,
+        join([
+          sound(400),
+          sound(500, 8000),
+          sound(600),
+          sound(500, 8000),
+          sound(1100),
+        ]),
+      );
+      expect(got, hasLength(1));
+    });
+
+    test('a click or a cough is not a sentence', () {
+      expect(
+        feed(Ear(), join([sound(400), sound(60, 9000), sound(2000)])),
+        isEmpty,
+      );
+      expect(
+        feed(Ear(), join([sound(400), sound(200, 9000), sound(2000)])),
+        isEmpty,
+      );
+    });
+
+    test('a room that is loud all the time is not a person who talks', () {
+      final ear = Ear();
+      expect(feed(ear, sound(6000, 1200)), isEmpty);
+      expect(ear.talking, isFalse);
+      // A voice over that noise is still heard.
+      final got = feed(ear, join([sound(800, 9000), sound(1100, 1200)]));
+      expect(got, hasLength(1));
+    });
+
+    test('the size of the parts from the microphone does not matter', () {
+      final all = join([sound(400), sound(700, 8000), sound(1100)]);
+      final a = feed(Ear(), all, 1024), b = feed(Ear(), all, 333);
+      expect(a.single, b.single);
+    });
+
+    test('a person who never stops is cut after 30 seconds', () {
+      final got = feed(Ear(), join([sound(400), sound(31000, 8000)]));
+      expect(got, hasLength(1));
+      expect((got.single.length - 44) / 2 / 16, lessThan(30500));
+    });
+
+    test('two sentences come out as two', () {
+      final one = [sound(400), sound(700, 8000), sound(1100)];
+      expect(feed(Ear(), join([...one, ...one])), hasLength(2));
+    });
+  });
+
+  test('an answer is said in parts, and a short part goes with the next', () {
+    expect(
+      sentences('Sure. It is sunny today, about 51 degrees. Take a coat!'),
+      ['Sure. It is sunny today, about 51 degrees.', 'Take a coat!'],
+    );
+    expect(sentences('Yes.'), ['Yes.']);
+    expect(sentences('  '), isEmpty);
+    expect(
+      sentences('Is it late? No, it is only five in the afternoon.\nGo!'),
+      ['Is it late? No, it is only five in the afternoon.', 'Go!'],
+    );
+  });
+
+  test('a failed reply ends the wait for an answer', () {
+    Message reply(Map<String, dynamic> m) =>
+        Message.fromJson({'messageId': 'r', 'isCreatedByUser': false, ...m});
+    final asked = Message.fromJson({
+      'messageId': 'q',
+      'isCreatedByUser': true,
+      'text': 'hi',
+    });
+    final failed = reply({
+      'content': [
+        {'type': 'error', 'error': 'An error occurred'},
+      ],
+    });
+    final answered = reply({
+      'content': [
+        {'type': 'text', 'text': 'Hello.'},
+      ],
+    });
+    expect(replyFailed([asked, failed]), isTrue);
+    expect(replyFailed([asked, answered]), isFalse);
+    expect(replyFailed([asked]), isFalse);
+    expect(replyFailed([]), isFalse);
+  });
+  test('some words end the talk', () {
+    for (final yes in ['Stop.', 'Goodbye, Kevin!', ' bye ', "That's all."]) {
+      expect(saysGoodbye(yes), isTrue, reason: yes);
+    }
+    for (final no in ['Stop the timer', 'Say goodbye to Mom', 'Buy milk']) {
+      expect(saysGoodbye(no), isFalse, reason: no);
+    }
+  });
+
+  test('the note for a spoken answer is not shown in the chat', () {
+    final m = Message.fromJson({
+      'messageId': 'u1',
+      'isCreatedByUser': true,
+      'text': 'What is for dinner?\n\n$spokenHint',
+    });
+    expect(m.text, 'What is for dinner?');
+  });
+
+  group('the talk', () {
+    late FakeApi api;
+    late FakeVoice phone;
+    var signedOut = 0;
+
+    setUp(() {
+      KevinAvatar.live = false;
+      api = FakeApi();
+      phone = FakeVoice();
+      signedOut = 0;
+      VoiceScreen.device = () => phone;
+      VoiceScreen.askEvery = const Duration(milliseconds: 10);
+    });
+    tearDown(() {
+      VoiceScreen.device = PhoneVoice.new;
+      VoiceScreen.askEvery = const Duration(milliseconds: 700);
+    });
+
+    Future<void> open(WidgetTester t) async {
+      // A tall screen: every card of the talk is on it at one time.
+      t.view.physicalSize = const Size(800, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        VoiceScreen(api: api, onSignedOut: () => signedOut++),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> say(WidgetTester t) async {
+      phone.speak();
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    KevinAvatar kevin(WidgetTester t) => t.widget(find.byType(KevinAvatar));
+
+    testWidgets('one round: listen, think, talk, listen again', (t) async {
+      api.heardQueue.add('What is for dinner?');
+      await open(t);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+      expect(kevin(t).move, KevinMove.listen);
+      await say(t);
+      expect(find.text('What is for dinner?'), findsOneWidget);
+      expect(api.spokenSent, ['What is for dinner?']);
+      expect(find.text('Reply to: What is for dinner?'), findsOneWidget);
+      expect(phone.played, ['Reply to: What is for dinner?']);
+      expect(phone.listens, 2);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+    });
+
+    testWidgets('a failed reply says so at once, and listens again', (t) async {
+      api.heardQueue.add('Draw a cat');
+      api.failReplies = true;
+      await open(t);
+      await say(t);
+      expect(api.spokenSent, ['Draw a cat']);
+      expect(
+        find.text('Kevin could not answer. Say it again.'),
+        findsOneWidget,
+      );
+      expect(phone.played, isEmpty);
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('a quick ask is said at once, without the model', (t) async {
+      api.heardQueue.add('Turn on the office lights');
+      api.quickAnswers['Turn on the office lights'] = const QuickAnswer(
+        'Done. I turned on the office lights.',
+        'home',
+      );
+      await open(t);
+      await say(t);
+      expect(api.spokenSent, isEmpty);
+      expect(phone.played, ['Done. I turned on the office lights.']);
+      // A new talk has no chat yet, so there is nothing to save into.
+      expect(api.quickSaved, isEmpty);
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('a card shows in the talk, and a tap ends the talk', (t) async {
+      final opened = <String>[];
+      openStore = (c) async {
+        opened.add(c.id);
+        return null;
+      };
+      addTearDown(() => openStore = (c) async => null);
+      api.heardQueue.add('the Wikipedia app');
+      api.nextTools = const ['apps'];
+      api.nextApps = const [AppCard('play', 'org.wikipedia', 'Wikipedia')];
+      await open(t);
+      await say(t);
+      expect(find.text('Wikipedia'), findsOneWidget);
+      await t.tap(find.text('Open in Play Store'));
+      await t.pumpAndSettle();
+      expect(opened, ['org.wikipedia']);
+      expect(find.byType(VoiceScreen), findsNothing);
+    });
+
+    testWidgets('the next thing you say goes to the same chat', (t) async {
+      api.heardQueue.addAll(['What is for dinner?', 'And for lunch?']);
+      await open(t);
+      await say(t);
+      await say(t);
+      expect(api.sent, hasLength(2));
+      final (words, chat, parent) = api.sent[1];
+      expect(words, 'And for lunch?');
+      expect(chat, 'new1');
+      expect(parent, api.store['new1']![1].id);
+      expect(find.text('Reply to: And for lunch?'), findsOneWidget);
+    });
+
+    testWidgets('a noise that is not words is not sent to Kevin', (t) async {
+      api.heardQueue.add(' . ');
+      await open(t);
+      await say(t);
+      expect(api.sent, isEmpty);
+      expect(phone.played, isEmpty);
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('while Kevin talks the microphone is off', (t) async {
+      api.heardQueue.add('Tell me a story');
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      expect(find.text('Kevin talks. Tap him to stop him.'), findsOneWidget);
+      expect(kevin(t).move, KevinMove.talk);
+      expect(phone.listens, 1);
+      // A tap on Kevin stops him, and the phone listens again.
+      await t.tap(find.byTooltip('Kevin'));
+      await t.pump(const Duration(milliseconds: 20));
+      expect(phone.cuts, greaterThan(0));
+      expect(phone.listens, 2);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+    });
+
+    testWidgets('a phone that cannot play the sound says so, and goes on', (
+      t,
+    ) async {
+      api.heardQueue.add('What is for dinner?');
+      phone.noSound = true;
+      await open(t);
+      await say(t);
+      // The answer can still be read, and the reason is the sound.
+      expect(find.text('Reply to: What is for dinner?'), findsOneWidget);
+      expect(find.textContaining('could not play the sound'), findsOneWidget);
+      expect(find.textContaining('could not reach the server'), findsNothing);
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('while Kevin talks, the screen says where the volume is', (
+      t,
+    ) async {
+      api.heardQueue.add('Tell me a story');
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      expect(find.textContaining('media volume'), findsOneWidget);
+    });
+
+    testWidgets('"goodbye" ends the talk', (t) async {
+      api.heardQueue.add('Goodbye Kevin.');
+      await open(t);
+      await say(t);
+      await t.pumpAndSettle();
+      expect(phone.played, ['Okay. Bye!']);
+      expect(api.sent, isEmpty);
+      expect(find.byType(VoiceScreen), findsNothing);
+      expect(phone.disposed, isTrue);
+    });
+
+    testWidgets('with no microphone the screen says what to do', (t) async {
+      phone.mic = false;
+      await open(t);
+      expect(find.text('I cannot use the microphone.'), findsOneWidget);
+      expect(phone.listens, 0);
+    });
+
+    testWidgets('a server that does not answer does not end the talk', (
+      t,
+    ) async {
+      api.heardQueue.add('What is for dinner?');
+      api.brokenReads = 1;
+      await open(t);
+      await say(t);
+      expect(find.textContaining('could not reach the server'), findsOneWidget);
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('an expired login sends the person back to sign in', (t) async {
+      api.heardQueue.add('What is for dinner?');
+      api.expiredOnSend = true;
+      await open(t);
+      await say(t);
+      expect(signedOut, 1);
+    });
+
+    testWidgets('leaving the screen stops the microphone and the voice', (
+      t,
+    ) async {
+      await open(t);
+      await t.tap(find.text('Stop the talk'));
+      await t.pumpAndSettle();
+      expect(find.byType(VoiceScreen), findsNothing);
+      expect(phone.disposed, isTrue);
+      expect(phone.cuts, greaterThan(0));
+    });
+
+    testWidgets('in a chat the button is a microphone, and "send" as soon '
+        'as you tap the box', (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(
+            api: api,
+            conversation: api.chats.first,
+            onSignedOut: () {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Talk with Kevin'), findsOneWidget);
+      expect(find.byTooltip('Send'), findsNothing);
+      // A tap on the box, before any letter: the button is "send".
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      expect(find.byTooltip('Send'), findsOneWidget);
+      expect(find.byTooltip('Talk with Kevin'), findsNothing);
+      // "Send" with an empty box sends nothing.
+      await t.tap(find.byTooltip('Send'));
+      await t.pump();
+      expect(api.sent, isEmpty);
+      // Out of the box again, with no words in it: the microphone is back.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump();
+      expect(find.byTooltip('Talk with Kevin'), findsOneWidget);
+      // Words in the box keep it "send", in the box or not.
+      await t.enterText(find.byType(TextField), 'Hello');
+      await t.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump();
+      expect(find.byTooltip('Send'), findsOneWidget);
+      await t.tap(find.byTooltip('Send'));
+      await t.pump(const Duration(seconds: 3)); // the wait for the reply
+      await t.pumpAndSettle();
+      expect(api.sent.single.$1, 'Hello');
+      expect(find.byTooltip('Talk with Kevin'), findsOneWidget);
+    });
+
+    testWidgets('a talk from a chat goes on in that chat', (t) async {
+      api.heardQueue.add('And for dessert?');
+      await t.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(
+            api: api,
+            conversation: api.chats.first,
+            onSignedOut: () {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Talk with Kevin'));
+      await t.pumpAndSettle();
+      await say(t);
+      final (words, chat, parent) = api.sent.single;
+      expect((words, chat, parent), ('And for dessert?', 'c1', 'm2'));
+      // Back in the chat, the spoken words are there to read.
+      await t.tap(find.text('Stop the talk'));
+      await t.pumpAndSettle();
+      expect(find.text('And for dessert?'), findsOneWidget);
+      expect(find.text('Reply to: And for dessert?'), findsOneWidget);
+    });
+
+    testWidgets('a quick ask in a talk from a chat is saved in that chat', (
+      t,
+    ) async {
+      api.heardQueue.addAll(['weather', 'And for dessert?']);
+      api.quickAnswers['weather'] = const QuickAnswer(
+        'It is 54°F and sunny.',
+        'weather',
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(
+            api: api,
+            conversation: api.chats.first,
+            onSignedOut: () {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Talk with Kevin'));
+      await t.pumpAndSettle();
+      await say(t);
+      expect(api.quickSaved.single, (
+        'c1',
+        'm2',
+        'weather',
+        'It is 54°F and sunny.',
+      ));
+      expect(phone.played, ['It is 54°F and sunny.']);
+      // The next spoken ask goes under the saved answer.
+      await say(t);
+      expect(api.sent.single, ('And for dessert?', 'c1', 'qr1'));
+    });
+
+    testWidgets('the home screen has one button, and it is to talk', (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(api: api, onSignedOut: () {}),
+        ),
+      );
+      await t.pumpAndSettle();
+      // A tap on the words opens the chat, ready to type: the button
+      // there is "send" at once.
+      await t.tap(find.text('Ask Kevin anything'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.byTooltip('Send'), findsOneWidget);
+      expect(find.byTooltip('Talk with Kevin'), findsNothing);
+    });
+
+    testWidgets('the home screen has a button to talk', (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(api: api, onSignedOut: () {}),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Talk with Kevin'));
+      await t.pumpAndSettle();
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+    });
+  });
+
+  group('the assistant panel', () {
+    late FakeApi api;
+    late FakeVoice phone;
+    var closed = 0, asked = 0;
+    var locked = false;
+
+    setUp(() {
+      KevinAvatar.live = false;
+      api = FakeApi();
+      phone = FakeVoice();
+      closed = 0;
+      asked = 0;
+      locked = false;
+      VoiceScreen.device = () => phone;
+      VoiceScreen.askEvery = const Duration(milliseconds: 10);
+      VoiceScreen.quiet = const Duration(hours: 1);
+      phoneLocked = () async => locked;
+      askUnlock = () async => asked++;
+    });
+    tearDown(() {
+      VoiceScreen.device = PhoneVoice.new;
+      VoiceScreen.askEvery = const Duration(milliseconds: 700);
+      VoiceScreen.quiet = const Duration(seconds: 12);
+    });
+
+    Future<void> open(WidgetTester t, {bool signedIn = true}) async {
+      t.view.physicalSize = const Size(400, 860);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: KevinApp.theme(Brightness.light),
+          home: VoiceScreen(
+            api: signedIn ? api : null,
+            panel: true,
+            onSignedOut: () {},
+            onClose: () => closed++,
+          ),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> say(WidgetTester t) async {
+      phone.speak();
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    testWidgets('with the microphone off it waits for typing and never asks '
+        'for the microphone', (t) async {
+      phoneParts.value = const PhoneParts(mic: false, camera: true);
+      addTearDown(() => phoneParts.value = PhoneParts.all);
+      await open(t);
+      expect(phone.asks, 0);
+      expect(phone.listens, 0);
+      expect(find.text('Type your question.'), findsOneWidget);
+      expect(find.byTooltip('Talk to Kevin'), findsNothing);
+    });
+
+    testWidgets('with the microphone off a failed answer asks for typing', (
+      t,
+    ) async {
+      phoneParts.value = const PhoneParts(mic: false, camera: true);
+      addTearDown(() => phoneParts.value = PhoneParts.all);
+      api.brokenReads = 1;
+      await open(t);
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'What time is it?');
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Tap the microphone to ask again.'), findsNothing);
+      expect(find.text('Type to ask again.'), findsOneWidget);
+      expect(phone.asks, 0);
+    });
+
+    testWidgets('it is a sheet at the bottom, and it listens at once', (
+      t,
+    ) async {
+      api.heardQueue.add('Turn on the lights');
+      api.nextTools = const ['home'];
+      await open(t);
+      expect(t.takeException(), isNull);
+      // Not the full screen of a talk.
+      expect(find.text('Talk with Kevin'), findsNothing);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+      // The sheet is in the lower part; the open app shows above it.
+      expect(t.getRect(find.byType(TextField)).top, greaterThan(430));
+      await say(t);
+      expect(api.spokenSent, ['Turn on the lights']);
+      expect(phone.played, ['Reply to: Turn on the lights']);
+      expect(asked, 0);
+    });
+
+    testWidgets('in the panel, a failed reply says so', (t) async {
+      api.heardQueue.add('Draw a cat');
+      api.failReplies = true;
+      await open(t);
+      await say(t);
+      expect(find.text('Kevin could not answer.'), findsOneWidget);
+      expect(phone.played, isEmpty);
+    });
+
+    testWidgets('typed words work too', (t) async {
+      await open(t);
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'What time is it?');
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(api.sent.single.$1, 'What time is it?');
+      expect(find.text('Reply to: What time is it?'), findsOneWidget);
+    });
+
+    testWidgets('on a locked phone a private answer waits for the unlock', (
+      t,
+    ) async {
+      locked = true;
+      api.heardQueue.add('What is on my list?');
+      api.nextTools = const ['memory'];
+      await open(t);
+      await say(t);
+      expect(asked, 1);
+      expect(
+        find.text('Unlock your phone, and I will tell you.'),
+        findsOneWidget,
+      );
+      expect(find.text('Reply to: What is on my list?'), findsNothing);
+      expect(phone.played, isEmpty);
+      locked = false;
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('Reply to: What is on my list?'), findsOneWidget);
+      expect(phone.played, ['Reply to: What is on my list?']);
+    });
+
+    testWidgets('on a locked phone the lights still work', (t) async {
+      locked = true;
+      api.heardQueue.add('Lights on');
+      api.nextTools = const ['home'];
+      await open(t);
+      await say(t);
+      expect(asked, 0);
+      expect(phone.played, ['Reply to: Lights on']);
+    });
+
+    testWidgets('an app card shows in the panel, and a tap opens the store', (
+      t,
+    ) async {
+      final opened = <String>[];
+      openStore = (c) async {
+        opened.add(c.id);
+        return null;
+      };
+      addTearDown(() => openStore = (c) async => null);
+      api.heardQueue.add('Wikipedia android app');
+      api.nextTools = const ['apps'];
+      api.nextApps = const [
+        AppCard(
+          'play',
+          'org.wikipedia',
+          'Wikipedia',
+          by: 'Wikimedia Foundation',
+        ),
+      ];
+      await open(t);
+      await say(t);
+      expect(t.takeException(), isNull);
+      expect(find.text('Wikipedia'), findsOneWidget);
+      expect(find.text('Open in Play Store'), findsOneWidget);
+      await t.tap(find.text('Open in Play Store'));
+      await t.pump();
+      expect(opened, ['org.wikipedia']);
+      expect(closed, 1);
+    });
+
+    testWidgets('three cards and the keyboard still fit in the panel', (
+      t,
+    ) async {
+      api.nextTools = const ['apps'];
+      api.nextApps = const [
+        AppCard(
+          'fdroid',
+          'a.b.own',
+          'Own App',
+          summary:
+              'A long '
+              'summary that takes two or three lines on a small phone screen.',
+        ),
+        AppCard('play', 'a.b', 'Play App', by: 'Maker', summary: 'More words.'),
+        AppCard(
+          'play',
+          'c.d',
+          'Other App',
+          by: 'Maker',
+          summary: 'More words.',
+        ),
+      ];
+      await open(t);
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'Some app');
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      t.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(t.view.resetViewInsets);
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(find.text('Own App'), findsOneWidget);
+      expect(t.getRect(find.byType(TextField)).bottom, lessThan(860 - 300 + 1));
+    });
+
+    testWidgets('the next question clears the cards', (t) async {
+      api.heardQueue.addAll(['the Wikipedia app', 'Thanks']);
+      api.nextTools = const ['apps'];
+      api.nextApps = const [AppCard('play', 'org.wikipedia', 'Wikipedia')];
+      await open(t);
+      await say(t);
+      expect(find.text('Wikipedia'), findsOneWidget);
+      api.nextApps = const [];
+      // The panel's microphone is off after one answer: the button asks again.
+      await t.tap(find.byTooltip('Talk to Kevin'));
+      await t.pump(const Duration(milliseconds: 50));
+      await say(t);
+      expect(find.text('Reply to: Thanks'), findsOneWidget);
+      expect(find.text('Wikipedia'), findsNothing);
+    });
+
+    testWidgets('on a locked phone a card waits for the unlock', (t) async {
+      locked = true;
+      api.heardQueue.add('the Wikipedia app');
+      api.nextTools = const ['apps'];
+      api.nextApps = const [AppCard('play', 'org.wikipedia', 'Wikipedia')];
+      await open(t);
+      await say(t);
+      expect(asked, 1);
+      expect(find.text('Wikipedia'), findsNothing);
+      locked = false;
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('Wikipedia'), findsOneWidget);
+    });
+
+    testWidgets('after one answer the microphone is off, and the button '
+        'turns it on again', (t) async {
+      api.heardQueue.addAll(['What time is it?', 'And the date?']);
+      await open(t);
+      await say(t);
+      await t.pump(const Duration(seconds: 1));
+      expect(phone.played, ['Reply to: What time is it?']);
+      expect(phone.listens, 1);
+      expect(
+        find.text('Tap the microphone to ask again.'),
+        findsNothing,
+        reason: 'the answer stays on the screen',
+      );
+      expect(find.byTooltip('Talk to Kevin'), findsOneWidget);
+      await t.tap(find.byTooltip('Talk to Kevin'));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(phone.listens, 2);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+      await say(t);
+      expect(api.spokenSent, ['What time is it?', 'And the date?']);
+    });
+
+    testWidgets('a typed question also leaves the microphone off', (t) async {
+      await open(t);
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'What time is it?');
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Reply to: What time is it?'), findsOneWidget);
+      expect(phone.listens, 1);
+      expect(find.byTooltip('Talk to Kevin'), findsOneWidget);
+    });
+
+    testWidgets('a tap on Kevin stops him, and the microphone stays off', (
+      t,
+    ) async {
+      phone.hold = true;
+      api.heardQueue.add('Tell me a long story');
+      await open(t);
+      await say(t);
+      expect(phone.played, ['Reply to: Tell me a long story']);
+      // Kevin sits above the sheet's top edge, outside the area that takes
+      // taps, so the handler is called directly here.
+      t
+          .widget<GestureDetector>(
+            find
+                .ancestor(
+                  of: find.byType(KevinAvatar),
+                  matching: find.byType(GestureDetector),
+                )
+                .first,
+          )
+          .onTap!();
+      await t.pump(const Duration(milliseconds: 50));
+      expect(phone.cuts, greaterThan(0));
+      expect(phone.listens, 1);
+      expect(find.byTooltip('Talk to Kevin'), findsOneWidget);
+    });
+
+    testWidgets('a server error says so once, and the microphone stays off', (
+      t,
+    ) async {
+      api.heardQueue.add('What is for dinner?');
+      api.brokenReads = 1;
+      await open(t);
+      await say(t);
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('I could not reach the server.'), findsOneWidget);
+      expect(find.text('Tap the microphone to ask again.'), findsOneWidget);
+      expect(phone.listens, 1);
+    });
+
+    testWidgets('a typed question is not lost to a spoken turn given up', (
+      t,
+    ) async {
+      api.heardQueue.add('What do I need tomorrow?');
+      api.holdHeard = Completer<void>();
+      await open(t);
+      await say(t); // the sentence is with the server, the answer waits
+      expect(api.spokenSent, isEmpty);
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'And Friday?');
+      // The typed question waits while the microphone turns off, and just
+      // then the old spoken sentence comes back.
+      phone.stopGate = Completer<void>();
+      await t.tap(find.byTooltip('Send'));
+      await t.pump();
+      api.holdHeard!.complete();
+      await t.pump();
+      phone.stopGate!.complete();
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(api.spokenSent, hasLength(1));
+      expect(api.spokenSent.single, startsWith('And Friday?'));
+    });
+
+    testWidgets('nobody signed in: it says so, and does not listen', (t) async {
+      await open(t, signedIn: false);
+      expect(
+        find.text('Open the Kevin app and sign in first.'),
+        findsOneWidget,
+      );
+      expect(phone.listens, 0);
+    });
+
+    testWidgets('a silent room closes it', (t) async {
+      VoiceScreen.quiet = const Duration(milliseconds: 300);
+      await open(t);
+      expect(closed, 1);
+    });
+
+    testWidgets('a tap outside closes it', (t) async {
+      await open(t);
+      await t.tapAt(const Offset(200, 60));
+      expect(closed, 1);
+    });
+  });
+
+  group('the live camera', () {
+    late FakeApi api;
+    late FakeVoice phone;
+    late FakeEye eye;
+
+    setUp(() {
+      KevinAvatar.live = false;
+      api = FakeApi();
+      phone = FakeVoice();
+      eye = FakeEye();
+      VoiceScreen.device = () => phone;
+      VoiceScreen.eye = () => eye;
+      VoiceScreen.askEvery = const Duration(milliseconds: 10);
+    });
+    tearDown(() {
+      VoiceScreen.device = PhoneVoice.new;
+      VoiceScreen.eye = PhoneEye.new;
+      VoiceScreen.askEvery = const Duration(milliseconds: 700);
+    });
+
+    Future<void> open(WidgetTester t, {bool panel = false}) async {
+      t.view.physicalSize = const Size(800, 1600);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: KevinApp.theme(Brightness.light),
+          home: VoiceScreen(
+            api: api,
+            panel: panel,
+            onSignedOut: () {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> say(WidgetTester t) async {
+      phone.speak();
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    Photo frame(int n) => Photo(Uint8List.fromList([n]), 768, 432);
+
+    testWidgets('with the camera off in Settings there is no camera button', (
+      t,
+    ) async {
+      phoneParts.value = const PhoneParts(mic: true, camera: false);
+      addTearDown(() => phoneParts.value = PhoneParts.all);
+      await open(t);
+      expect(find.text('Show Kevin'), findsNothing);
+      expect(find.text('Stop the talk'), findsOneWidget);
+    });
+
+    testWidgets('with the camera off, the words go alone', (t) async {
+      api.heardQueue.add('What is for dinner?');
+      await open(t);
+      expect(find.text('Show Kevin'), findsOneWidget);
+      expect(find.byKey(const Key('eye')), findsNothing);
+      await say(t);
+      expect(api.spokenSent, ['What is for dinner?']);
+      expect(api.sentFiles, [null]);
+      expect(api.photos, isEmpty);
+    });
+
+    testWidgets('with the camera on, each sentence goes with a new frame', (
+      t,
+    ) async {
+      api.heardQueue.addAll(['What is this?', 'And this?']);
+      eye.frames.addAll([frame(1), frame(2)]);
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      expect(eye.on, isTrue);
+      expect(find.byKey(const Key('eye')), findsOneWidget);
+      expect(find.text('Camera off'), findsOneWidget);
+      expect(find.text('Show me, and talk to me.'), findsOneWidget);
+      await say(t);
+      await say(t);
+      expect(api.spokenSent, ['What is this?', 'And this?']);
+      expect([for (final p in api.photos) p.bytes.single], [1, 2]);
+      expect(api.sentFiles, hasLength(2));
+      expect(api.sentFiles.every((f) => f?.single['file_id'] == 'f1'), isTrue);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('no frame: the words still go, and the screen says so', (
+      t,
+    ) async {
+      api.heardQueue.add('What is this?');
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      await say(t);
+      expect(api.spokenSent, ['What is this?']);
+      expect(api.sentFiles, [null]);
+      expect(find.text('I could not see this time.'), findsOneWidget);
+      expect(phone.played, ['Reply to: What is this?']);
+    });
+
+    testWidgets('a camera that cannot start says why, and stays off', (
+      t,
+    ) async {
+      eye.refuse = 'Allow the camera for Kevin in the settings of the phone.';
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      expect(find.text(eye.refuse!), findsOneWidget);
+      expect(find.text('Show Kevin'), findsOneWidget);
+      expect(find.byKey(const Key('eye')), findsNothing);
+    });
+
+    testWidgets('the camera turns off with its button, in the background, '
+        'and when the talk ends', (t) async {
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      await t.tap(find.text('Camera off'));
+      await t.pump();
+      expect(eye.on, isFalse);
+      expect(find.text('Show Kevin'), findsOneWidget);
+
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await t.pump();
+      expect(eye.on, isFalse);
+      // A hidden app draws nothing: look at the screen after it is back.
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      expect(find.text('Show Kevin'), findsOneWidget);
+
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      expect(eye.on, isTrue);
+      await t.pumpWidget(const SizedBox());
+      expect(eye.on, isFalse);
+    });
+
+    testWidgets('the other-camera button flips the camera', (t) async {
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      await t.tap(find.byTooltip('Other camera'));
+      await t.pump();
+      expect(eye.flips, 1);
+    });
+
+    testWidgets('the other camera fails: the first one stays, and it says so', (
+      t,
+    ) async {
+      eye.flipRefuse = 'I cannot use the other camera.';
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      await t.tap(find.byTooltip('Other camera'));
+      await t.pump();
+      expect(find.text('I cannot use the other camera.'), findsOneWidget);
+      expect(find.text('Camera off'), findsOneWidget);
+      expect(find.byKey(const Key('eye')), findsOneWidget);
+    });
+
+    testWidgets('no camera opens after a flip: the camera is off, and it says '
+        'why', (t) async {
+      eye.flipRefuse = 'I cannot use the camera.';
+      eye.flipKills = true;
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      await t.tap(find.byTooltip('Other camera'));
+      await t.pump();
+      expect(find.text('I cannot use the camera.'), findsOneWidget);
+      expect(find.text('Show Kevin'), findsOneWidget);
+      expect(find.byKey(const Key('eye')), findsNothing);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+    });
+
+    testWidgets('the assistant panel has no camera', (t) async {
+      await open(t, panel: true);
+      expect(find.text('Show Kevin'), findsNothing);
+      expect(eye.starts, 0);
+    });
+  });
+}

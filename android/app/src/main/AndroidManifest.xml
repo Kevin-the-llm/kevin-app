@@ -1,0 +1,146 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The app does one thing: talk to the home server over the network. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Nudges from Kevin show as phone notifications (Android 13+ asks). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- A spoken talk with Kevin. The sound goes to the home server only. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- The live camera in the spoken talk. The app asks only when the person
+         taps the camera button. Each frame goes to the home server only. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <!-- Saving a picture to the gallery. Android 10 and newer need no
+         permission for that; older phones do. The camera package asks for it
+         up to Android 9 only; this app needs it up to Android 10, so this
+         number wins. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion"/>
+    <!-- Kevin sets a timer or an alarm in the phone's clock app. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <application
+        android:requestLegacyExternalStorage="true"
+        android:label="Kevin"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <!-- The one file the camera app writes a photo for Kevin into
+             (PhotoProvider.kt). Not open to other apps: the camera app gets
+             a one-time grant for that photo only. -->
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="${applicationId}.photo"
+            android:exported="false"
+            android:grantUriPermissions="true"/>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Kevin as the phone's assistant: a see-through window with his
+             panel, over the app that is open. The phone starts it when the
+             person holds the power button, once Kevin is chosen as the
+             "digital assistant app". Its own task, and not in the list of
+             recent apps: it is a panel, not a second Kevin app. -->
+        <activity
+            android:name=".AssistActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.github.kevin_the_llm.kevin.assist"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:theme="@style/AssistTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/AssistTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <!-- Kevin on the home screen (KevinWidget.kt): the bar and the
+             square. They show no data; a tap opens the app or the panel. -->
+        <receiver
+            android:name=".KevinBarWidget"
+            android:exported="true"
+            android:label="@string/kevin_widget_bar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kevin_widget_bar_info"/>
+        </receiver>
+        <receiver
+            android:name=".KevinSquareWidget"
+            android:exported="true"
+            android:label="@string/kevin_widget_square">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kevin_widget_square_info"/>
+        </receiver>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <!-- Kevin starts music in YouTube Music on this device. -->
+        <package android:name="com.google.android.apps.youtube.music"/>
+        <!-- Kevin opens an app's page in the Play Store or the owner's F-Droid store. -->
+        <package android:name="com.android.vending"/>
+        <package android:name="org.fdroid.fdroid"/>
+        <package android:name="org.fdroid.basic"/>
+        <package android:name="com.looker.droidify"/>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="market"/>
+        </intent>
+        <!-- Kevin starts directions in Google Maps on this device. -->
+        <package android:name="com.google.android.apps.maps"/>
+        <!-- Kevin sets a timer or an alarm in the phone's clock app. -->
+        <intent>
+            <action android:name="android.intent.action.SET_TIMER"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM"/>
+        </intent>
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>

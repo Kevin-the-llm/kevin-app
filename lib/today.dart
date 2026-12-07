@@ -1,0 +1,386 @@
+// The home screen, "Kevin's place". Kevin stands on a hill and says hello.
+// Under him are the things that wait for this person:
+//
+//   questions   "May I read example.com for you?" with Yes and No.
+//               They are asked here and never in the chat, so Kevin cannot
+//               answer his own question.
+//   news        nudges and things an errand found, from the last day
+//
+// There is no tab bar. Three buttons at the top open the chats, the errands
+// and the diary. The bar at the bottom starts a new chat.
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+import 'kevin_avatar.dart';
+import 'look.dart';
+import 'settings.dart';
+import 'stage.dart';
+
+class TodayScreen extends StatefulWidget {
+  const TodayScreen({
+    super.key,
+    required this.api,
+    required this.onSignedOut,
+    required this.onAsk,
+    required this.onOpenErrands,
+    this.onOpenChats,
+    this.onOpenDiary,
+    this.onOpenSettings,
+    this.onTalk,
+    this.visible = true,
+  });
+  final Api api;
+  final VoidCallback onSignedOut;
+  final bool visible;
+
+  /// Each one opens another screen. The home screen loads again after.
+  final FutureOr<void> Function() onAsk, onOpenErrands;
+  final FutureOr<void> Function()? onOpenChats,
+      onOpenDiary,
+      onOpenSettings,
+      onTalk;
+  @override
+  State<TodayScreen> createState() => _TodayState();
+}
+
+class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
+  List<Approval> questions = [];
+  List<ActivityItem> news = [];
+  int watching = 0;
+  bool loaded = false, offline = false;
+  KevinMove move = KevinMove.wave;
+  Weather? weather;
+  Timer? _weatherTimer;
+
+  /// Counts the touches. Kevin stops his show when a finger comes down.
+  final touches = ValueNotifier(0);
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _weatherTimer?.cancel();
+    touches.dispose();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.visible) load();
+    // The home screen can stay open all day: ask for the weather again.
+    if (KevinAvatar.live) {
+      _weatherTimer = Timer.periodic(
+        const Duration(minutes: 30),
+        (_) => _loadWeather(),
+      );
+    }
+  }
+
+  Future<void> _loadWeather() async {
+    try {
+      final w = await widget.api.weather();
+      if (mounted) setState(() => weather = w);
+    } catch (_) {
+      // No weather is fine: the sky then shows only the time of day.
+    }
+  }
+
+  /// The phone slept, maybe over midnight, and timers do not run in sleep:
+  /// ask again when the app comes back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.visible) {
+      unawaited(_loadWeather());
+    }
+  }
+
+  @override
+  void didUpdateWidget(TodayScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.visible && !old.visible) load();
+  }
+
+  Future<void> load() async {
+    unawaited(_loadWeather());
+    try {
+      final q = await widget.api.approvals();
+      final e = await widget.api.errands();
+      final a = await widget.api.activity();
+      final dayAgo = DateTime.now().subtract(const Duration(hours: 24));
+      if (!mounted) return;
+      setState(() {
+        questions = q;
+        watching = e.length;
+        news = [
+          for (final row in a)
+            if ((row.what == 'nudge' || row.what == 'fired') &&
+                (row.at?.isAfter(dayAgo) ?? false))
+              row,
+        ].take(3).toList();
+        loaded = true;
+        offline = false;
+      });
+    } on NotForThisAccount {
+      // Not an owner's account: no errands, nothing to show, nothing wrong.
+      if (mounted) setState(() => loaded = true);
+    } on SignedOut {
+      widget.onSignedOut();
+    } catch (_) {
+      // The errand server may be off. The chat must still work.
+      if (mounted) {
+        setState(() {
+          loaded = true;
+          offline = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _answer(Approval a, bool allow) async {
+    try {
+      await widget.api.answerApproval(a.id, allow);
+      if (mounted && allow) setState(() => move = KevinMove.cheer);
+    } on SignedOut {
+      widget.onSignedOut();
+      return;
+    } catch (_) {
+      if (mounted) setState(() => offline = true);
+      return;
+    }
+    await load();
+  }
+
+  Future<void> _go(FutureOr<void> Function()? open) async {
+    if (open == null) return;
+    await open();
+    if (mounted) await load();
+  }
+
+  String get _hello {
+    final h = DateTime.now().hour;
+    return h < 12
+        ? 'Good morning!'
+        : h < 18
+        ? 'Good afternoon!'
+        : 'Good evening!';
+  }
+
+  String get _summary {
+    if (!loaded) return 'One moment...';
+    final n = questions.length + news.length;
+    if (n == 0) return 'Nothing waits for you.';
+    return 'I have $n ${n == 1 ? 'thing' : 'things'} for you.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = KevinColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final darkTheme = Theme.of(context).brightness == Brightness.dark;
+    final sky = Sky.at(
+      KevinStage.now(),
+      k,
+      darkTheme: darkTheme,
+      weather: weather?.sky,
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // At night the top of the screen is dark, so the clock must be light.
+      value: sky.dark || darkTheme
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => touches.value++,
+        child: _screen(context, k, text, sky),
+      ),
+    );
+  }
+
+  Widget _screen(BuildContext context, KevinColors k, TextTheme text, Sky sky) {
+    // On a tablet the cards stay in a column in the middle.
+    final side = Narrow.side(MediaQuery.of(context).size.width);
+    return Scaffold(
+      backgroundColor: k.peach,
+      body: Column(
+        children: [
+          ColoredBox(
+            color: sky.top,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+                child: Row(
+                  children: [
+                    SquareButton(
+                      Icons.forum,
+                      tooltip: 'Chats',
+                      onTap: () => _go(widget.onOpenChats),
+                    ),
+                    Expanded(
+                      child: weather == null || weather!.label.isEmpty
+                          ? const SizedBox()
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: Text(
+                                weather!.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.labelLarge?.copyWith(
+                                  color: sky.dark ? Colors.white : k.soft,
+                                ),
+                              ),
+                            ),
+                    ),
+                    SquareButton(
+                      Icons.checklist,
+                      tooltip: 'Errands',
+                      count: watching,
+                      onTap: () => _go(widget.onOpenErrands),
+                    ),
+                    const SizedBox(width: 10),
+                    SquareButton(
+                      Icons.history,
+                      tooltip: 'Diary',
+                      onTap: () => _go(widget.onOpenDiary),
+                    ),
+                    const SizedBox(width: 10),
+                    SquareButton(
+                      Icons.settings,
+                      tooltip: 'Settings',
+                      onTap: () => _go(widget.onOpenSettings),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: load,
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  KevinStage(
+                    hello: '$_hello\n$_summary',
+                    move: move,
+                    touches: touches,
+                    weather: weather,
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(side, 0, side, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final q in questions)
+                          SoftCard(
+                            onPeach: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Tag('Question', icon: Icons.help),
+                                const SizedBox(height: 8),
+                                Text(q.question, style: text.titleMedium),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'A yes lets Kevin read this site for your '
+                                  'errands, now and later. He cannot log in or '
+                                  'buy anything.',
+                                  style: text.bodySmall?.copyWith(
+                                    color: k.soft,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: PushButton(
+                                        'Yes, allow',
+                                        onTap: () => _answer(q, true),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: PushButton(
+                                        'No',
+                                        primary: false,
+                                        onTap: () => _answer(q, false),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        for (final n in news)
+                          SoftCard(
+                            onPeach: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                n.what == 'nudge'
+                                    ? const Tag(
+                                        'Heads up',
+                                        icon: Icons.lightbulb,
+                                        kind: TagKind.blue,
+                                      )
+                                    : const Tag(
+                                        'Kevin found',
+                                        icon: Icons.notifications,
+                                        kind: TagKind.green,
+                                      ),
+                                const SizedBox(height: 8),
+                                Text(n.detail, style: text.titleMedium),
+                              ],
+                            ),
+                          ),
+                        if (offline)
+                          SoftCard(
+                            onPeach: true,
+                            child: Row(
+                              children: [
+                                Icon(Icons.cloud_off, color: k.soft),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'The errand server does not answer. '
+                                    'You can still chat.',
+                                    style: text.bodyMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(side, 6, side, 16),
+              // One button: a microphone to talk. A tap on the words opens
+              // the chat, where the same button becomes "send" when you type.
+              child: AskBar(
+                'Ask Kevin anything',
+                onPeach: true,
+                onTap: () => _go(widget.onAsk),
+                onMic: widget.onTalk == null || !phoneParts.value.mic
+                    ? null
+                    : () => _go(widget.onTalk),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

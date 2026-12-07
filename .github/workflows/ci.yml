@@ -1,0 +1,49 @@
+# The check every pull request must pass: scripts/validate.sh (the analyzer,
+# the Dart tests and the Android lock check). Change the checks there; this
+# workflow only sets up Flutter.
+#
+# The Kotlin code is not built here, to save build minutes. Build it before
+# you push a change to android/:  flutter build apk --debug
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      # Flutter 3.44 with the Android SDK and Java, pinned by digest.
+      image: ghcr.io/cirruslabs/flutter@sha256:46691e311715845de03a3ba4753a475476936805b29431b1f00f1816981033f8
+      # The runner's own big tool folders, so the first step can delete them.
+      volumes:
+        - /usr/share:/host/usr/share
+        - /usr/local/lib:/host/usr/local/lib
+        - /opt:/host/opt
+    steps:
+      # Flutter 3.50, Gradle and Android 37 do not fit next to the runner's
+      # preinstalled tools.
+      - name: Free disk space
+        run: |
+          rm -rf /host/usr/share/dotnet /host/usr/share/swift \
+                 /host/usr/local/lib/android /host/opt/ghc /host/opt/hostedtoolcache
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter 3.50.2
+        run: bash scripts/install-flutter.sh
+
+      - name: Analyze, test and check the Android lock file
+        run: bash scripts/validate.sh

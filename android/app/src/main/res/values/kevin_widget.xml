@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen widgets (KevinWidget.kt): Kevin's colours from
+     lib/look.dart, light. The dark ones are in values-night. -->
+<resources>
+    <color name="kevin_widget_tile">#FFFFF6EC</color>
+    <color name="kevin_widget_edge">#FFEDBFA6</color>
+    <color name="kevin_widget_face">#FFFFD9C4</color>
+    <color name="kevin_widget_hint">#FFA58C7E</color>
+    <color name="kevin_widget_coral">#FFF0603F</color>
+    <color name="kevin_widget_coral_edge">#FFB5401F</color>
+    <color name="kevin_widget_chip">#FFFFF1E6</color>
+    <color name="kevin_widget_chip_ink">#FF8A3B22</color>
+
+    <string name="kevin_widget_bar">Ask Kevin</string>
+    <string name="kevin_widget_bar_about">Type or talk to Kevin from the home screen.</string>
+    <string name="kevin_widget_square">Kevin</string>
+    <string name="kevin_widget_square_about">Kevin\'s face, with a button to talk and a button to type.</string>
+    <string name="kevin_widget_ask">Ask Kevin…</string>
+    <string name="kevin_widget_talk">Talk to Kevin</string>
+    <string name="kevin_widget_type">Type to Kevin</string>
+    <string name="kevin_widget_open">Open Kevin</string>
+</resources>
