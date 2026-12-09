@@ -37,14 +37,22 @@ like Obtainium. Then:
 1. Type the address of your Kevin chat, for example `https://kevin.example.com`.
 2. Sign in with your chat account's email and password.
 
-The app finds the other servers next to the chat by changing the first part
-of its name: the errand server is at `errands.example.com` and the push
-server at `ntfy.example.com`. The chart's defaults use the same names.
+The app asks the chat server where the other servers are: it reads
+`https://<your chat address>/.well-known/kevin` and uses the `errands` and
+`ntfy` addresses listed there (kevin-server 0.3.0 and the kevin-deploy chart
+0.5.0 publish that file). It never guesses a host name, and it uses only
+`https` addresses. With no errand server listed, the chat still works and
+the errand, voice and weather parts do not.
 
-Use a domain that is yours, such as `kevin.example.com` under your own
-`example.com`. Do not use a name on a domain you share with strangers, such
-as `myhouse.duckdns.org`: the app would then send your login and your
-messages to `errands.duckdns.org`, which is somebody else's.
+### On a locked phone
+
+The assistant panel can open over the lock screen. While the phone is
+locked, Kevin runs only asks that are safe for anyone holding the phone: the
+weather, and plain chat with no tools, in a chat of its own. For anything
+else (the house, errands, memories, to-dos) he asks for the unlock first,
+and nothing reaches a tool before it. This needs kevin-server 0.3.1 and the
+chart's `locked-phone` chat entry. With an older server every ask on a
+locked phone waits for the unlock.
 
 The app trusts only the certificate authorities that the phone trusts, so the
 servers need a certificate from a public authority, such as Let's Encrypt.

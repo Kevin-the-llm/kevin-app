@@ -224,6 +224,17 @@ class Approval {
   final String host;
 }
 
+/// The name of the server's model entry for a locked phone. It has no tools.
+const lockedSpecName = 'locked-phone';
+
+/// The server has no entry for a locked phone (an older setup).
+class NoLockedChat implements Exception {}
+
+/// True when Kevin, asked on a locked phone, says the ask needs an unlock:
+/// the locked entry's prompt tells him to answer with that one word.
+bool asksForUnlock(String answer) =>
+    answer.replaceAll(RegExp(r'[^A-Za-z]'), '').toLowerCase() == 'unlock';
+
 /// Added to what a person SAYS to Kevin, so that his answer is good to hear:
 /// short, and with nothing a voice cannot say. The chat does not show it.
 const spokenHint =
@@ -330,22 +341,29 @@ String? cleanServerAddress(String typed) {
   return '$kind://$host$port';
 }
 
-/// The errand runner lives next to the chat: same home server, same login,
-/// first label of the host name swapped ("kevin.x" -> "errands.x").
-String errandsAddress(String chatBase) {
-  final u = Uri.parse(chatBase);
-  final labels = u.host.split('.');
-  if (labels.length < 2) return chatBase;
-  labels[0] = 'errands';
-  return u
-      .replace(host: labels.join('.'))
-      .toString()
-      .replaceAll(RegExp(r'/+$'), '');
+/// Where the chat server lists Kevin's other servers. No login is needed.
+const serverListPath = '/.well-known/kevin';
+
+/// One address from the chat server's list ("errands", "ntfy"), or null if
+/// the list has none. Only a clean https address counts, because the login
+/// is sent there. The app never guesses a host name: on a shared domain a
+/// guessed name can be somebody else's server.
+String? listedAddress(dynamic serverList, String name) {
+  if (serverList is! Map) return null;
+  final address = serverList[name];
+  if (address is! String) return null;
+  return cleanServerAddress(address);
 }
 
 class Api {
-  Api(String base, {this.refreshCookie, this.onRefreshCookie, this.savedCookie})
-    : base = base.replaceAll(RegExp(r'/+$'), '');
+  Api(
+    String base, {
+    this.refreshCookie,
+    this.onRefreshCookie,
+    this.savedCookie,
+    String? errands,
+  }) : base = base.replaceAll(RegExp(r'/+$'), ''),
+       _errandsBase = errands;
 
   final String base;
   String? refreshCookie;
@@ -357,6 +375,11 @@ class Api {
   final Future<String?> Function()? savedCookie;
   String? _token;
   Map<String, dynamic>? _spec;
+  Map<String, dynamic>? _locked;
+
+  /// The errand server. The app starts without one and reads it from the
+  /// chat server's list; a test names its own test server.
+  String? _errandsBase;
   final _http = HttpClient()..connectionTimeout = const Duration(seconds: 10);
 
   bool get hasLogin => refreshCookie != null;
@@ -545,7 +568,7 @@ class Api {
     );
     if (path == '/api/voice/role') return notNow;
     try {
-      final role = await _call('GET', '/api/voice/role', at: _errands);
+      final role = await _errand('GET', '/api/voice/role');
       if (role is Map && role['parent'] == false) return NotForThisAccount();
     } on SignedOut {
       rethrow; // the login ended during the check
@@ -555,9 +578,8 @@ class Api {
     return notNow;
   }
 
-  /// The one model entry this account may use, as the server defines it.
-  Future<Map<String, dynamic>> _defaultSpec() async {
-    if (_spec != null) return _spec!;
+  /// The model entries the server offers.
+  Future<List> _specList() async {
     List models(dynamic cfg) =>
         ((cfg as Map)['modelSpecs'] as Map?)?['list'] as List? ?? [];
     var list = models(await _call('GET', '/api/config'));
@@ -569,11 +591,30 @@ class Api {
       list = models(await _call('GET', '/api/config'));
     }
     if (list.isEmpty) throw ApiError(500, 'The server offers no model.');
+    return list;
+  }
+
+  /// The one model entry this account may use, as the server defines it.
+  Future<Map<String, dynamic>> _defaultSpec() async {
+    if (_spec != null) return _spec!;
+    final list = await _specList();
     final pick = list.firstWhere(
       (s) => s is Map && s['default'] == true,
       orElse: () => list.first,
     );
     return _spec = Map<String, dynamic>.from(pick as Map);
+  }
+
+  /// The server's entry for a locked phone: Kevin with no tools at all.
+  /// The server fixes that, so nothing in the request can add a tool.
+  Future<Map<String, dynamic>> _lockedSpec() async {
+    if (_locked != null) return _locked!;
+    for (final spec in await _specList()) {
+      if (spec is Map && spec['name'] == lockedSpecName) {
+        return _locked = Map<String, dynamic>.from(spec);
+      }
+    }
+    throw NoLockedChat();
   }
 
   /// The chats, newest first. [archived]: the "Home" list instead.
@@ -617,15 +658,18 @@ class Api {
   /// Sends [text]. Returns the conversation id (new for a first message).
   /// [spoken]: the person said it, and Kevin's answer will be read out loud.
   /// [files]: photos sent with the message, as [sendPhoto] gave them.
+  /// [locked]: the phone is locked, so Kevin answers with no tools. Throws
+  /// [NoLockedChat] when the server has no entry for that.
   Future<String> send(
     String text, {
     String? conversationId,
     String? parentMessageId,
     bool spoken = false,
+    bool locked = false,
     List<Map<String, dynamic>>? files,
   }) async {
     if (spoken) text = '$text\n\n$spokenHint';
-    final spec = await _defaultSpec();
+    final spec = locked ? await _lockedSpec() : await _defaultSpec();
     final preset = Map<String, dynamic>.from(spec['preset'] as Map? ?? {});
     final endpoint = '${preset['endpoint']}';
     final body = <String, dynamic>{
@@ -668,11 +712,10 @@ class Api {
   /// gets the ask, as before.
   Future<QuickAnswer?> quick(String text) async {
     try {
-      final json = await _call(
+      final json = await _errand(
         'POST',
         '/api/quick',
         body: {'text': text},
-        at: _errands,
       ).timeout(quickPatience);
       if (json is Map && json['handled'] == true && json['text'] is String) {
         final said = withoutDirectionMarks(json['text'] as String).trim();
@@ -682,6 +725,25 @@ class Api {
       // Not handled. The chat model gets the ask.
     }
     return null;
+  }
+
+  /// The weather now, for a locked phone. Unlike [quick] this door never
+  /// reaches the house. Null when the ask is not about the weather, or the
+  /// server is older and has no such door.
+  Future<QuickAnswer?> quickWeather(String text) async {
+    try {
+      final json = await _errand(
+        'POST',
+        '/api/quick/weather',
+        body: {'text': text},
+      ).timeout(quickPatience);
+      if (json is! Map || json['handled'] != true) return null;
+      if (json['kind'] != 'weather' || json['text'] is! String) return null;
+      final said = withoutDirectionMarks(json['text'] as String).trim();
+      return said.isEmpty ? null : QuickAnswer(said, 'weather');
+    } catch (_) {
+      return null;
+    }
   }
 
   /// How long [quick] may take before the ask goes to the chat model. The
@@ -825,10 +887,29 @@ class Api {
 
   // --- errands (a second small server, same login) ---------------------------
 
-  String get _errands => errandsAddress(base);
+  /// The chat server's list of Kevin's other servers, or null if it has none.
+  Future<dynamic> serverList() async {
+    final (status, json, _) = await _raw('GET', serverListPath, auth: false);
+    return status == 200 ? json : null;
+  }
+
+  /// The errand server's address, from the chat server's list. Asked once.
+  Future<String> _errands() async {
+    final known = _errandsBase;
+    if (known != null) return known;
+    final listed = listedAddress(await serverList(), 'errands');
+    if (listed == null) {
+      throw ApiError(503, 'This Kevin server lists no errand server.');
+    }
+    return _errandsBase = listed;
+  }
+
+  /// One call to the errand server, with the login kept fresh.
+  Future<dynamic> _errand(String method, String path, {Object? body}) async =>
+      _call(method, path, body: body, at: await _errands());
 
   Future<List<Errand>> errands() async {
-    final json = await _call('GET', '/api/errands', at: _errands);
+    final json = await _errand('GET', '/api/errands');
     return [
       for (final e in (json is List ? json : const []))
         if (e is Map)
@@ -843,11 +924,10 @@ class Api {
     ];
   }
 
-  Future<void> undoErrand(String id) =>
-      _call('DELETE', '/api/errands/$id', at: _errands);
+  Future<void> undoErrand(String id) => _errand('DELETE', '/api/errands/$id');
 
   Future<List<Approval>> approvals() async {
-    final json = await _call('GET', '/api/approvals', at: _errands);
+    final json = await _errand('GET', '/api/approvals');
     return [
       for (final a in (json is List ? json : const []))
         if (a is Map)
@@ -860,13 +940,13 @@ class Api {
   }
 
   Future<void> answerApproval(String id, bool allow) =>
-      _call('POST', '/api/approvals/$id', body: {'allow': allow}, at: _errands);
+      _errand('POST', '/api/approvals/$id', body: {'allow': allow});
 
   /// This person's own phone topic and its login, for nudges.
-  Future<dynamic> pushLogin() => _call('GET', '/api/push', at: _errands);
+  Future<dynamic> pushLogin() => _errand('GET', '/api/push');
 
   Future<List<ActivityItem>> activity() async {
-    final json = await _call('GET', '/api/activity', at: _errands);
+    final json = await _errand('GET', '/api/activity');
     return [
       for (final a in (json is List ? json : const []))
         if (a is Map)
@@ -882,7 +962,8 @@ class Api {
   /// One call that carries sound: [wav] or [json] goes in, bytes come back.
   Future<Uint8List> _sound(String path, {Uint8List? wav, Object? json}) async {
     Future<(int, Uint8List)> once() async {
-      final req = await _http.openUrl('POST', Uri.parse('$_errands$path'));
+      final errands = await _errands();
+      final req = await _http.openUrl('POST', Uri.parse('$errands$path'));
       req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
       if (_token != null) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
@@ -926,20 +1007,19 @@ class Api {
       _sound('/api/voice/tts', json: {'text': text, 'voice': ?voice});
 
   /// Kevin's voice for this account, and the voices to pick from.
-  Future<VoiceChoice> voiceChoice() async => VoiceChoice.fromJson(
-    await _call('GET', '/api/voice/choice', at: _errands),
-  );
+  Future<VoiceChoice> voiceChoice() async =>
+      VoiceChoice.fromJson(await _errand('GET', '/api/voice/choice'));
 
   /// Pick Kevin's voice for this account.
   Future<VoiceChoice> chooseVoice(String id) async => VoiceChoice.fromJson(
-    await _call('POST', '/api/voice/choice', body: {'voice': id}, at: _errands),
+    await _errand('POST', '/api/voice/choice', body: {'voice': id}),
   );
 
   /// The weather at home, or null when the server has none. The home screen
   /// works without it, so no error leaves this call but a lost login.
   Future<Weather?> weather() async {
     try {
-      return Weather.from(await _call('GET', '/api/weather', at: _errands));
+      return Weather.from(await _errand('GET', '/api/weather'));
     } on SignedOut {
       rethrow;
     } catch (_) {
@@ -948,16 +1028,15 @@ class Api {
   }
 
   /// Take back a to-do item or a calendar event Kevin added.
-  Future<void> undoActivity(int n) =>
-      _call('POST', '/api/activity/$n/undo', at: _errands);
+  Future<void> undoActivity(int n) => _errand('POST', '/api/activity/$n/undo');
 
   /// Stop nudges that contain [word].
   Future<void> muteNudges(String word) =>
-      _call('POST', '/api/mutes', body: {'word': word}, at: _errands);
+      _errand('POST', '/api/mutes', body: {'word': word});
 
   /// The words that stop a nudge for this person, sorted.
   Future<List<String>> mutedWords() async {
-    final json = await _call('GET', '/api/mutes', at: _errands);
+    final json = await _errand('GET', '/api/mutes');
     if (json is! List) return [];
     return [
       for (final word in json)
@@ -966,47 +1045,38 @@ class Api {
   }
 
   /// Nudges that contain [word] are allowed again.
-  Future<void> unmuteNudges(String word) => _call(
-    'POST',
-    '/api/mutes',
-    body: {'word': word, 'stop': false},
-    at: _errands,
-  );
+  Future<void> unmuteNudges(String word) =>
+      _errand('POST', '/api/mutes', body: {'word': word, 'stop': false});
 
   /// This person's quiet hours: when Kevin does not buzz their phone.
   Future<QuietHours> quietHours() async =>
-      QuietHours.fromJson(await _call('GET', '/api/quiet', at: _errands));
+      QuietHours.fromJson(await _errand('GET', '/api/quiet'));
 
   /// This person's own quiet hours, in whole hours (0 to 23).
   Future<QuietHours> setQuietHours(int from, int to) async =>
       QuietHours.fromJson(
-        await _call(
-          'POST',
-          '/api/quiet',
-          body: {'from': from, 'to': to},
-          at: _errands,
-        ),
+        await _errand('POST', '/api/quiet', body: {'from': from, 'to': to}),
       );
 
   /// Back to the household's quiet hours.
   Future<QuietHours> useHouseQuietHours() async => QuietHours.fromJson(
-    await _call('POST', '/api/quiet', body: {'reset': true}, at: _errands),
+    await _errand('POST', '/api/quiet', body: {'reset': true}),
   );
 
   /// Where this person's weather is for: their own ZIP code, or the house.
   Future<WeatherPlace> weatherPlace() async =>
-      WeatherPlace.fromJson(await _call('GET', '/api/place', at: _errands));
+      WeatherPlace.fromJson(await _errand('GET', '/api/place'));
 
   /// This person's weather by ZIP code. A wrong ZIP code is an ApiError: 400
   /// for one that is not 5 digits, 404 for one the server does not know.
   Future<WeatherPlace> setWeatherPlace(String zip) async =>
       WeatherPlace.fromJson(
-        await _call('POST', '/api/place', body: {'zip': zip}, at: _errands),
+        await _errand('POST', '/api/place', body: {'zip': zip}),
       );
 
   /// Back to the house's weather.
   Future<WeatherPlace> useHouseWeather() async => WeatherPlace.fromJson(
-    await _call('POST', '/api/place', body: {'reset': true}, at: _errands),
+    await _errand('POST', '/api/place', body: {'reset': true}),
   );
 
   /// The email of the signed-in account, or null when the server sends none.

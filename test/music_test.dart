@@ -186,7 +186,7 @@ void main() {
 
   test('what a locked phone may answer', () {
     expect(safeOnLockScreen(const []), isTrue);
-    expect(safeOnLockScreen(const ['home', 'music', 'clock']), isTrue);
+    expect(safeOnLockScreen(const ['home']), isFalse);
     expect(safeOnLockScreen(const ['home', 'memory']), isFalse);
     expect(safeOnLockScreen(const ['errands']), isFalse);
     expect(safeOnLockScreen(const ['texts']), isFalse);

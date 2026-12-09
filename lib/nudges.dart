@@ -46,18 +46,6 @@ AndroidNotificationDetails nudgeDetails(String text) =>
       styleInformation: BigTextStyleInformation(text),
     );
 
-/// The ntfy server lives next to the chat: "kevin.x" -> "ntfy.x".
-String ntfyAddress(String chatBase) {
-  final u = Uri.parse(chatBase);
-  final labels = u.host.split('.');
-  if (labels.length < 2) return chatBase;
-  labels[0] = 'ntfy';
-  return u
-      .replace(host: labels.join('.'), path: '')
-      .toString()
-      .replaceAll(RegExp(r'/+$'), '');
-}
-
 class PushLogin {
   const PushLogin(this.topic, this.user, this.password);
   final String topic, user, password;
@@ -128,12 +116,12 @@ Future<void> _initNotifications() async {
 /// Shows what is new on this person's topic. Returns how many were shown.
 Future<int> checkNudges() async {
   if (await Store.nudgesOff()) return 0;
-  final server = await Store.server();
+  final ntfy = await Store.ntfy();
   final login = PushLogin.from(await Store.pushLogin());
-  if (server == null || login == null) return 0;
+  if (ntfy == null || login == null) return 0;
   final seen = await Store.pushSeen();
   final since = sinceFor(seen, login.topic);
-  final uri = Uri.parse('${ntfyAddress(server)}/${login.topic}/json')
+  final uri = Uri.parse('$ntfy/${login.topic}/json')
       .replace(queryParameters: {'poll': '1', 'since': since});
   final http = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
@@ -191,8 +179,12 @@ Future<void> startNudges(Api api) async {
   try {
     final login = PushLogin.from(await api.pushLogin());
     if (login == null) return;
-    // A sign-out or "nudges off" during that call wins.
+    // The topic login goes only to the ntfy server the chat server lists.
+    final ntfy = listedAddress(await api.serverList(), 'ntfy');
+    if (ntfy == null) return;
+    // A sign-out or "nudges off" during those calls wins.
     if (!await nudgesStillWanted(api)) return;
+    await Store.setNtfy(ntfy);
     await Store.setPushLogin(login.toJson());
     await _initNotifications();
     await _shown

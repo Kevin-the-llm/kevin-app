@@ -756,9 +756,11 @@ void main() {
       expect(find.text('Reply to: What time is it?'), findsOneWidget);
     });
 
-    testWidgets('on a locked phone a private answer waits for the unlock', (
-      t,
-    ) async {
+    testWidgets('a phone that locks while Kevin works keeps an answer that '
+        'used a tool until the unlock', (t) async {
+      // Open when the ask is sent, locked when the answer comes.
+      var checks = 0;
+      phoneLocked = () async => checks++ > 0 && locked;
       locked = true;
       api.heardQueue.add('What is on my list?');
       api.nextTools = const ['memory'];
@@ -778,14 +780,68 @@ void main() {
       expect(phone.played, ['Reply to: What is on my list?']);
     });
 
-    testWidgets('on a locked phone the lights still work', (t) async {
+    testWidgets('on a locked phone plain chat is answered, with no tools and '
+        'in a chat of its own', (t) async {
       locked = true;
-      api.heardQueue.add('Lights on');
-      api.nextTools = const ['home'];
+      api.heardQueue.add('Tell me a joke');
       await open(t);
       await say(t);
       expect(asked, 0);
+      expect(api.lockedSent.single, startsWith('Tell me a joke'));
+      expect(api.sent, isEmpty);
+      expect(api.quickAsked, isEmpty);
+      expect(phone.played.single, startsWith('Reply to: Tell me a joke'));
+    });
+
+    testWidgets('on a locked phone the weather is answered', (t) async {
+      locked = true;
+      api.heardQueue.add('weather');
+      api.weatherAnswers['weather'] = 'It is sunny.';
+      await open(t);
+      await say(t);
+      expect(asked, 0);
+      expect(phone.played, ['It is sunny.']);
+      expect(api.lockedSent, isEmpty);
+      expect(api.sent, isEmpty);
+    });
+
+    testWidgets('on a locked phone the lights wait for the unlock, and the '
+        'house hears nothing before it', (t) async {
+      locked = true;
+      api.heardQueue.add('Lights on');
+      api.lockedReply = 'Unlock.';
+      api.nextTools = const ['home'];
+      await open(t);
+      await say(t);
+      expect(asked, 1);
+      expect(
+        find.text('Unlock your phone, and I will do that.'),
+        findsOneWidget,
+      );
+      expect(api.quickAsked, isEmpty);
+      expect(api.sent, isEmpty);
+      expect(phone.played, isEmpty);
+      locked = false;
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(api.quickAsked, ['Lights on']);
       expect(phone.played, ['Reply to: Lights on']);
+    });
+
+    testWidgets('a server with no entry for a locked phone: every ask waits '
+        'for the unlock', (t) async {
+      locked = true;
+      api.hasLockedChat = false;
+      api.heardQueue.add('Tell me a joke');
+      await open(t);
+      await say(t);
+      expect(asked, 1);
+      expect(api.sent, isEmpty);
+      expect(phone.played, isEmpty);
+      locked = false;
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(api.sent.single.$1, startsWith('Tell me a joke'));
     });
 
     testWidgets('an app card shows in the panel, and a tap opens the store', (
@@ -875,6 +931,7 @@ void main() {
     testWidgets('on a locked phone a card waits for the unlock', (t) async {
       locked = true;
       api.heardQueue.add('the Wikipedia app');
+      api.lockedReply = 'UNLOCK';
       api.nextTools = const ['apps'];
       api.nextApps = const [AppCard('play', 'org.wikipedia', 'Wikipedia')];
       await open(t);

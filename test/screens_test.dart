@@ -200,9 +200,11 @@ class FakeApi extends Api {
     String? conversationId,
     String? parentMessageId,
     bool spoken = false,
+    bool locked = false,
     List<Map<String, dynamic>>? files,
   }) async {
     if (expiredOnSend) throw SignedOut();
+    if (locked) return _sendLocked(text);
     sentFiles.add(files);
     if (spoken) spokenSent.add(text);
     sent.add((text, conversationId, parentMessageId));
@@ -221,6 +223,36 @@ class FakeApi extends Api {
       ),
     );
     return id;
+  }
+
+  /// Asks sent from a locked phone, to the entry with no tools.
+  final lockedSent = <String>[];
+
+  /// What Kevin answers a locked phone. Null: 'Reply to: ' and the words.
+  String? lockedReply;
+
+  /// False: an older server with no entry for a locked phone.
+  bool hasLockedChat = true;
+
+  String _sendLocked(String text) {
+    if (!hasLockedChat) throw NoLockedChat();
+    lockedSent.add(text);
+    final id = 'locked${lockedSent.length}';
+    store[id] = [
+      _msg('u0', true, text),
+      _msg('a1', false, lockedReply ?? 'Reply to: $text'),
+    ];
+    return id;
+  }
+
+  /// What the weather-only door answers (Api.quickWeather).
+  final weatherAnswers = <String, String>{};
+  final weatherAsked = <String>[];
+  @override
+  Future<QuickAnswer?> quickWeather(String text) async {
+    weatherAsked.add(text);
+    final said = weatherAnswers[text];
+    return said == null ? null : QuickAnswer(said, 'weather');
   }
 
   int busyReads = 0; // how many times the server still says "working"
