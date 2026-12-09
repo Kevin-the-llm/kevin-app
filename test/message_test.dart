@@ -431,8 +431,11 @@ void main() {
     });
     tearDown(() => server.close(force: true));
 
-    Api api() =>
-        Api('http://localhost:${server.port}', refreshCookie: 'refreshToken=x');
+    Api api() => Api(
+      'http://localhost:${server.port}',
+      refreshCookie: 'refreshToken=x',
+      errands: 'http://localhost:${server.port}',
+    );
 
     test(
       'for an account that is not an owner is "not for this account"',
@@ -503,9 +506,12 @@ void main() {
     });
     tearDown(() => server.close(force: true));
 
-    // "localhost": the errand server is then the same test server.
-    Api api() =>
-        Api('http://localhost:${server.port}', refreshCookie: 'refreshToken=x');
+    // The errand server is the same test server.
+    Api api() => Api(
+      'http://localhost:${server.port}',
+      refreshCookie: 'refreshToken=x',
+      errands: 'http://localhost:${server.port}',
+    );
 
     test('a handled ask gives the answer and its kind', () async {
       answer =
@@ -610,13 +616,70 @@ void main() {
   });
 }
 
+/// A chat server whose list of other servers is [serverList]. It counts
+/// every other call in [otherCalls].
+Future<Api> apiWithServerList(
+  String serverList,
+  List<String> otherCalls,
+) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  server.listen((r) async {
+    r.response.headers.contentType = ContentType.json;
+    if (r.uri.path == '/api/auth/refresh') {
+      r.response.write('{"token": "t"}');
+    } else if (r.uri.path == serverListPath) {
+      r.response.write(serverList);
+    } else {
+      otherCalls.add(r.uri.path);
+      r.response.write('[]');
+    }
+    await r.response.close();
+  });
+  return Api(
+    'http://127.0.0.1:${server.port}',
+    refreshCookie: 'refreshToken=x',
+  );
+}
+
 // (errand server address)
 void errandAddressTests() {
-  test('the errand server sits next to the chat server', () {
-    expect(
-      errandsAddress('https://kevin.example.com'),
-      'https://errands.example.com',
+  test(
+    'with no errand server listed, no errand call is sent anywhere',
+    () async {
+      final otherCalls = <String>[];
+      final api = await apiWithServerList('{"version": 1}', otherCalls);
+      await expectLater(api.errands(), throwsA(isA<ApiError>()));
+      expect(otherCalls, isEmpty);
+    },
+  );
+
+  test('a listed errand server that is not https is not used', () async {
+    final otherCalls = <String>[];
+    final api = await apiWithServerList(
+      '{"version": 1, "errands": "http://errands.example.com"}',
+      otherCalls,
     );
-    expect(errandsAddress('https://chat.home/'), 'https://errands.home');
+    await expectLater(api.errands(), throwsA(isA<ApiError>()));
+    expect(otherCalls, isEmpty);
   });
+
+  test('the errand server comes from the chat server\'s list', () {
+    const serverList = {'version': 1, 'errands': 'https://todo.example.com'};
+    expect(listedAddress(serverList, 'errands'), 'https://todo.example.com');
+  });
+
+  test(
+    'an address that is not clean https is not used, and none is guessed',
+    () {
+      expect(
+        listedAddress({'errands': 'http://todo.example.com'}, 'errands'),
+        isNull,
+      );
+      expect(listedAddress({'errands': 7}, 'errands'), isNull);
+      expect(listedAddress({'version': 1}, 'errands'), isNull);
+      expect(listedAddress('a web page', 'errands'), isNull);
+      expect(listedAddress(null, 'errands'), isNull);
+    },
+  );
 }

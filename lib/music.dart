@@ -186,9 +186,8 @@ Future<void> openKevin() async {
   } catch (_) {}
 }
 
-/// What Kevin may answer on a locked phone: the house, music, the clock and
-/// things anybody can look up. An answer that used another tool (memories,
-/// the group text, errands, to-dos) waits for the unlock.
-const safeWhenLocked = {'home', 'music', 'clock', 'web', 'wikipedia'};
-bool safeOnLockScreen(List<String> tools) =>
-    tools.every(safeWhenLocked.contains);
+/// What Kevin may say on a locked phone: only an answer that used no tool
+/// (plain chat, the weather). The house, errands, memories and the rest can
+/// do or tell things meant for the owner, so such an answer waits for the
+/// unlock.
+bool safeOnLockScreen(List<String> tools) => tools.isEmpty;

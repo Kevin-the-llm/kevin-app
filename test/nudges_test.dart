@@ -1,5 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kevin/api.dart';
 import 'package:kevin/nudges.dart';
 
 void main() {
@@ -18,15 +19,10 @@ void main() {
     );
   });
 
-  test('the ntfy server is found next to the chat', () {
-    expect(
-      ntfyAddress('https://kevin.example.com'),
-      'https://ntfy.example.com',
-    );
-    expect(
-      ntfyAddress('https://kevin.example.com/'),
-      'https://ntfy.example.com',
-    );
+  test('the ntfy server comes from the chat server\'s list', () {
+    const serverList = {'version': 1, 'ntfy': 'https://push.example.com/'};
+    expect(listedAddress(serverList, 'ntfy'), 'https://push.example.com');
+    expect(listedAddress(serverList, 'errands'), isNull);
   });
 
   test('only real messages are read, oldest first', () {

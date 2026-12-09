@@ -605,19 +605,13 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       });
       if (saysGoodbye(words)) return await _bye(turn);
       _show(() => state = VoiceState.thinking);
-      final answer = await _ask(words, turn, look);
+      final answer = await _answerFor(words, turn, look);
       if (turn != _turn || answer == null) return;
-      // A locked phone: an answer with private things waits for the unlock.
+      // Asked on an open phone that locked since: an answer that used a
+      // tool can hold private things, so it waits for the unlock.
       if (widget.panel && !safeOnLockScreen(_tools) && await phoneLocked()) {
-        _show(() => trouble = 'Unlock your phone, and I will tell you.');
-        await askUnlock();
-        for (var i = 0; await phoneLocked(); i++) {
-          if (turn != _turn) return;
-          if (i >= 60) return _close();
-          await Future<void>.delayed(const Duration(seconds: 1));
-        }
-        if (turn != _turn) return;
-        _show(() => trouble = '');
+        const words = 'Unlock your phone, and I will tell you.';
+        if (!await _waitForUnlock(turn, words)) return;
       }
       _show(() {
         said = answer;
@@ -671,6 +665,92 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Kevin's answer to [words]. On a locked phone only a safe ask runs: the
+  /// weather, or plain chat with no tools. Anything else waits for the
+  /// unlock, and nothing of it is sent to the tools or done before that.
+  Future<String?> _answerFor(
+    String words,
+    int turn,
+    Future<Photo?>? look,
+  ) async {
+    final locked = widget.panel && await phoneLocked();
+    if (!locked) return _ask(words, turn, look);
+    final safeAnswer = await _askLocked(words, turn);
+    if (turn != _turn) return null;
+    if (safeAnswer != null) return safeAnswer;
+    const unlockWords = 'Unlock your phone, and I will do that.';
+    if (!await _waitForUnlock(turn, unlockWords)) return null;
+    return _ask(words, turn, look);
+  }
+
+  /// A locked phone's ask. Null when it needs the unlock: Kevin said so, or
+  /// the server has no entry without tools.
+  Future<String?> _askLocked(String words, int turn) async {
+    final weather = await api.quickWeather(words);
+    if (turn != _turn) return null;
+    if (weather != null) {
+      _forgetWhatTheLastAnswerUsed();
+      return weather.text;
+    }
+    final String id;
+    try {
+      // A chat of its own, never the open one: an earlier talk in that one
+      // can hold private things.
+      id = await api.send(words, spoken: true, locked: true);
+    } on NoLockedChat {
+      return null;
+    }
+    final all = await _waitForReply(id, turn);
+    if (all == null) return null;
+    final reply = all.last;
+    if (asksForUnlock(reply.text) || reply.tools.isNotEmpty) return null;
+    _forgetWhatTheLastAnswerUsed();
+    return reply.text;
+  }
+
+  void _forgetWhatTheLastAnswerUsed() {
+    _music = const [];
+    _tools = const [];
+    _apps = const [];
+  }
+
+  /// Asks for the unlock, saying [words], and waits up to a minute. False
+  /// when the turn ended or the phone stayed locked.
+  Future<bool> _waitForUnlock(int turn, String words) async {
+    _show(() => trouble = words);
+    await askUnlock();
+    for (var i = 0; await phoneLocked(); i++) {
+      if (turn != _turn) return false;
+      if (i >= 60) {
+        _close();
+        return false;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (turn != _turn) return false;
+    _show(() => trouble = '');
+    return true;
+  }
+
+  /// The chat [id] once Kevin's reply is saved in it: all its messages, the
+  /// reply last. Null when the turn ended first.
+  Future<List<Message>?> _waitForReply(String id, int turn) async {
+    final end = DateTime.now().add(const Duration(minutes: 5));
+    while (DateTime.now().isBefore(end)) {
+      await Future<void>.delayed(VoiceScreen.askEvery);
+      if (turn != _turn) return null;
+      // After a model error the server says "working" for about 100 s
+      // (it tries again), then saves the reply as failed.
+      if (await api.replying(id)) continue;
+      final all = await api.messages(id);
+      if (replyFailed(all)) throw KevinFailed();
+      final last = all.isEmpty ? null : all.last;
+      // The server can say "done" a moment before the text is saved.
+      if (last != null && !last.fromUser && last.text.isNotEmpty) return all;
+    }
+    throw TimeoutException('Kevin did not answer');
+  }
+
   /// Sends the words to Kevin and waits for his answer.
   Future<String?> _ask(String words, int turn, [Future<Photo?>? look]) async {
     final files = look == null ? null : await _seen(look);
@@ -708,35 +788,18 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     );
     if (_chat != id) widget.onChat?.call(id);
     _chat = id;
-    final end = DateTime.now().add(const Duration(minutes: 5));
-    while (DateTime.now().isBefore(end)) {
-      await Future<void>.delayed(VoiceScreen.askEvery);
-      if (turn != _turn) return null;
-      // After a model error the server says "working" for about 100 s
-      // (it tries again), then saves the reply as failed.
-      if (await api.replying(id)) continue;
-      final all = await api.messages(id);
-      if (replyFailed(all)) throw KevinFailed();
-      final last = all.isEmpty ? null : all.last;
-      // The server can say "done" a moment before the text is saved.
-      if (last != null && !last.fromUser && last.text.isNotEmpty) {
-        _parent = last.id;
-        _music = last.music;
-        _tools = last.tools;
-        _apps = last.apps;
-        // "Turn on the lights" goes to the Home list (home_chats.dart).
-        unawaited(
-          sortChat(
-            api,
-            id,
-            all,
-            archived: _archived,
-          ).then((v) => _archived = v),
-        );
-        return last.text;
-      }
-    }
-    throw TimeoutException('Kevin did not answer');
+    final all = await _waitForReply(id, turn);
+    if (all == null) return null;
+    final last = all.last;
+    _parent = last.id;
+    _music = last.music;
+    _tools = last.tools;
+    _apps = last.apps;
+    // "Turn on the lights" goes to the Home list (home_chats.dart).
+    unawaited(
+      sortChat(api, id, all, archived: _archived).then((v) => _archived = v),
+    );
+    return last.text;
   }
 
   /// Says the answer, one sentence after the other. The sound of the next

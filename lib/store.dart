@@ -15,6 +15,7 @@ class Store {
   static const _moved = 'moved-to-secure-box';
   static const _server = 'server', _cookie = 'refresh';
   static const _push = 'push', _seen = 'push-seen', _aloud = 'aloud';
+  static const _ntfy = 'ntfy';
   static const _look = 'look', _textSize = 'text-size';
   static const _nudgesOff = 'nudges-off';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
@@ -24,6 +25,10 @@ class Store {
   static Future<String?> cookie() => _s.read(key: _cookie);
   static Future<void> setCookie(String? v) =>
       v == null ? _s.delete(key: _cookie) : _s.write(key: _cookie, value: v);
+
+  /// The ntfy server the chat server listed at the last start (nudges.dart).
+  static Future<String?> ntfy() => _s.read(key: _ntfy);
+  static Future<void> setNtfy(String v) => _s.write(key: _ntfy, value: v);
 
   /// This person's own phone topic and its login (nudges.dart).
   static Future<Map<String, dynamic>?> pushLogin() async {
