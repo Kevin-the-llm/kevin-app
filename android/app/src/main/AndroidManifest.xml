@@ -19,7 +19,12 @@
         tools:replace="android:maxSdkVersion"/>
     <!-- Kevin sets a timer or an alarm in the phone's clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <!-- Nothing leaves the phone in a backup. The stored login is sealed with
+         a key that never leaves this phone, so a copy could not be opened. -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:requestLegacyExternalStorage="true"
         android:label="Kevin"
         android:name="${applicationName}"

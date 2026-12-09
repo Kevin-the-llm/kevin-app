@@ -6,6 +6,31 @@ import 'package:kevin/api.dart';
 
 void main() {
   errandAddressTests();
+  test('a picture path stays on the chat server', () {
+    expect(isPicturePath('/images/u/1.jpg'), isTrue);
+    for (final bad in [
+      '@evil.example/x.jpg',
+      '.evil.example/x.jpg',
+      '//evil.example/x.jpg',
+      r'/\evil.example/x.jpg',
+      'https://evil.example/x.jpg',
+      '/images/a b.jpg',
+      '',
+      null,
+      7,
+    ]) {
+      expect(isPicturePath(bad), isFalse, reason: '$bad');
+    }
+    final m = Message.fromJson({
+      'messageId': 'p1',
+      'isCreatedByUser': false,
+      'attachments': [
+        {'filepath': '@evil.example/x.jpg', 'width': 10, 'height': 10},
+        {'filepath': '/images/u/ok.jpg', 'width': 10, 'height': 10},
+      ],
+    });
+    expect(m.pictures, ['/images/u/ok.jpg']);
+  });
   test('a reply LibreChat saved as an error part is failed', () {
     // What LibreChat keeps when the model answers with an error (seen in QA
     // of #48): error false, one content part of type error, no text.

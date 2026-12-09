@@ -41,6 +41,11 @@ The app finds the other servers next to the chat by changing the first part
 of its name: the errand server is at `errands.example.com` and the push
 server at `ntfy.example.com`. The chart's defaults use the same names.
 
+Use a domain that is yours, such as `kevin.example.com` under your own
+`example.com`. Do not use a name on a domain you share with strangers, such
+as `myhouse.duckdns.org`: the app would then send your login and your
+messages to `errands.duckdns.org`, which is somebody else's.
+
 The app trusts only the certificate authorities that the phone trusts, so the
 servers need a certificate from a public authority, such as Let's Encrypt.
 

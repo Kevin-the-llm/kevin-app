@@ -186,12 +186,12 @@ class Message {
     }
     final pictures = <String>[
       for (final a in (m['attachments'] as List? ?? const []))
-        if (a is Map && a['filepath'] is String && a['width'] != null)
+        if (a is Map && isPicturePath(a['filepath']) && a['width'] != null)
           a['filepath'] as String,
       // A photo the person sent with the message.
       for (final f in (m['files'] as List? ?? const []))
         if (f is Map &&
-            f['filepath'] is String &&
+            isPicturePath(f['filepath']) &&
             '${f['type']}'.startsWith('image/'))
           f['filepath'] as String,
     ];
@@ -294,6 +294,16 @@ String withoutDirectionMarks(String text) =>
 /// is nothing more to wait for.
 bool replyFailed(List<Message> all) =>
     all.isNotEmpty && !all.last.fromUser && all.last.failed;
+
+/// True for a picture's path on the chat server, like "/images/a/b.png".
+/// The app puts it right after the server's address and sends the login
+/// with it, so "@other.example/x" or "//other.example" must never pass.
+bool isPicturePath(Object? path) {
+  if (path is! String) return false;
+  if (!path.startsWith('/')) return false;
+  if (path.startsWith('//') || path.startsWith(r'/\')) return false;
+  return !path.contains(RegExp(r'[\s\\]'));
+}
 
 /// The Kevin server's address as a person typed it, cleaned up: the first
 /// scheme kept (the box starts with https://) and any one typed after it
