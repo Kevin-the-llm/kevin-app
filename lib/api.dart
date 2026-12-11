@@ -611,10 +611,18 @@ class Api {
     if (_locked != null) return _locked!;
     for (final spec in await _specList()) {
       if (spec is Map && spec['name'] == lockedSpecName) {
+        if (_hasTools(spec)) throw NoLockedChat();
         return _locked = Map<String, dynamic>.from(spec);
       }
     }
     throw NoLockedChat();
+  }
+
+  /// True when the server's entry [spec] lists tool servers. A locked-phone
+  /// entry that does is a server mistake, and is not used.
+  bool _hasTools(Map spec) {
+    final servers = spec['mcpServers'];
+    return servers is List && servers.isNotEmpty;
   }
 
   /// The chats, newest first. [archived]: the "Home" list instead.
@@ -690,7 +698,9 @@ class Api {
       'isTemporary': false,
       'isRegenerate': false,
       'isContinued': false,
-      'ephemeralAgent': {'mcp': spec['mcpServers'] ?? const []},
+      'ephemeralAgent': {
+        'mcp': locked ? const [] : spec['mcpServers'] ?? const [],
+      },
       'timezone': DateTime.now().timeZoneName,
       'clientRequestId': _uuid(),
       'generationProtocolVersion': 2,

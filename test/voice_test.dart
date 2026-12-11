@@ -658,7 +658,11 @@ void main() {
       VoiceScreen.quiet = const Duration(seconds: 12);
     });
 
-    Future<void> open(WidgetTester t, {bool signedIn = true}) async {
+    Future<void> open(
+      WidgetTester t, {
+      bool signedIn = true,
+      bool panel = true,
+    }) async {
       t.view.physicalSize = const Size(400, 860);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -667,7 +671,7 @@ void main() {
           theme: KevinApp.theme(Brightness.light),
           home: VoiceScreen(
             api: signedIn ? api : null,
-            panel: true,
+            panel: panel,
             onSignedOut: () {},
             onClose: () => closed++,
           ),
@@ -791,6 +795,17 @@ void main() {
       expect(api.sent, isEmpty);
       expect(api.quickAsked, isEmpty);
       expect(phone.played.single, startsWith('Reply to: Tell me a joke'));
+    });
+
+    testWidgets('the full voice talk also sends a locked phone only safe '
+        'asks', (t) async {
+      locked = true;
+      api.heardQueue.add('Tell me a joke');
+      await open(t, panel: false);
+      await say(t);
+      expect(api.lockedSent.single, startsWith('Tell me a joke'));
+      expect(api.sent, isEmpty);
+      expect(api.quickAsked, isEmpty);
     });
 
     testWidgets('on a locked phone the weather is answered', (t) async {

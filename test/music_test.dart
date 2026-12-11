@@ -130,7 +130,10 @@ void main() {
       isNull,
     );
     // Directions bring Google Maps to the front: a spoken talk ends.
-    expect(const MusicStep('navigate', 'Springfield', 'driving').starts, isTrue);
+    expect(
+      const MusicStep('navigate', 'Springfield', 'driving').starts,
+      isTrue,
+    );
   });
 
   test('the tag over the answer says maps', () {
