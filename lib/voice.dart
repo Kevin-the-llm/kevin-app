@@ -609,7 +609,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       if (turn != _turn || answer == null) return;
       // Asked on an open phone that locked since: an answer that used a
       // tool can hold private things, so it waits for the unlock.
-      if (widget.panel && !safeOnLockScreen(_tools) && await phoneLocked()) {
+      if (!safeOnLockScreen(_tools) && await phoneLocked()) {
         const words = 'Unlock your phone, and I will tell you.';
         if (!await _waitForUnlock(turn, words)) return;
       }
@@ -673,7 +673,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     int turn,
     Future<Photo?>? look,
   ) async {
-    final locked = widget.panel && await phoneLocked();
+    // The full voice talk checks too: it can still hear the room for a
+    // moment after the phone locks.
+    final locked = await phoneLocked();
     if (!locked) return _ask(words, turn, look);
     final safeAnswer = await _askLocked(words, turn);
     if (turn != _turn) return null;

@@ -6,6 +6,37 @@ import 'package:kevin/api.dart';
 
 void main() {
   errandAddressTests();
+  test('a locked-phone entry that lists tools is not used', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final sentPaths = <String>[];
+    server.listen((r) async {
+      r.response.headers.contentType = ContentType.json;
+      if (r.uri.path == '/api/auth/refresh') {
+        r.response.write('{"token": "t1"}');
+      } else if (r.uri.path == '/api/config') {
+        r.response.write(
+          '{"modelSpecs": {"list": ['
+          '{"name": "assistant", "preset": {"endpoint": "e"}}, '
+          '{"name": "locked-phone", "preset": {"endpoint": "e"}, '
+          '"mcpServers": ["errands"]}]}}',
+        );
+      } else {
+        sentPaths.add(r.uri.path);
+        r.response.write('{}');
+      }
+      await r.response.close();
+    });
+    final api = Api(
+      'http://127.0.0.1:${server.port}',
+      refreshCookie: 'refreshToken=x',
+    );
+    await expectLater(
+      api.send('hello', locked: true),
+      throwsA(isA<NoLockedChat>()),
+    );
+    expect(sentPaths, isEmpty);
+  });
   test('a picture path stays on the chat server', () {
     expect(isPicturePath('/images/u/1.jpg'), isTrue);
     for (final bad in [

@@ -165,10 +165,12 @@ Future<String?> runMusicSteps(List<MusicStep> steps) async {
 /// True when the phone is locked. Tests put a fake here.
 Future<bool> Function() phoneLocked = () async {
   if (!Platform.isAndroid) return false;
+  // No answer counts as locked: a wrong "locked" only asks for an unlock,
+  // a wrong "open" would run a full ask on a locked phone.
   try {
-    return await _channel.invokeMethod<bool>('locked') ?? false;
+    return await _channel.invokeMethod<bool>('locked') ?? true;
   } catch (_) {
-    return false;
+    return true;
   }
 };
 
