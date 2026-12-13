@@ -100,6 +100,13 @@ secrets: `ANDROID_SIGNING_KEYSTORE_BASE64` (the `.jks` file, base64-encoded),
 Keep an offline copy of the keystore: a phone accepts an update only when it
 is signed with the same key.
 
+After the release, the workflow starts the Publish workflow in
+[kevin-the-llm/fdroid](https://github.com/kevin-the-llm/fdroid), so the F-Droid
+repo offers the new APK within minutes. It signs in as the release bot, a
+GitHub App installed on `fdroid` with only Actions read and write, from the
+secrets `RELEASE_BOT_CLIENT_ID` and `RELEASE_BOT_PRIVATE_KEY`. Without them
+the F-Droid repo picks up the release at its next six-hourly run.
+
 To ship your own build under your own name, change `applicationId` in
 `android/app/build.gradle.kts` and sign it with your own key.
 
