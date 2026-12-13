@@ -54,8 +54,16 @@ and nothing reaches a tool before it. This needs kevin-server 0.3.1 and the
 chart's `locked-phone` chat entry. With an older server every ask on a
 locked phone waits for the unlock.
 
-The app trusts only the certificate authorities that the phone trusts, so the
-servers need a certificate from a public authority, such as Let's Encrypt.
+### Certificates
+
+The servers need https. A certificate from a public authority, such as
+Let's Encrypt, works with nothing more to do. A household's own certificate
+authority (CA) works too, for an address like `https://kevin.home`: first add
+the CA on the phone (Settings > Security > Encryption & credentials >
+Install a certificate > CA certificate). At setup the app finds that CA,
+shows its name and asks once. From then on it trusts that one CA for Kevin's
+servers: the chat, the errand server and ntfy. Store icons still need a
+public authority.
 
 ## Build it yourself
 
