@@ -19,6 +19,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'api.dart';
 import 'app_card_view.dart';
 import 'errands.dart';
+import 'home_ca.dart';
 import 'home_chats.dart';
 import 'kevin_avatar.dart';
 import 'music.dart';
@@ -36,6 +37,7 @@ import 'widget_taps.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.prepare();
+  await loadHomeCa();
   await loadLooks();
   await loadPhoneParts();
   // The home screen widgets follow the app, also after a storage error.
@@ -287,8 +289,17 @@ class _SetupState extends State<SetupScreen> {
       error = null;
     });
     try {
+      final homeCa = await homeCaFor(server, confirm: _askToTrust);
+      await saveHomeCa(homeCa?.pem);
       if (!await Api(server).reachable()) throw 'no answer';
       await widget.onDone(server);
+    } on NoTrustedCa {
+      setState(
+        () => error =
+            "The app does not trust this server's certificate. If it is "
+            "your household's own, add its certificate authority in the "
+            "phone's settings, then try again.",
+      );
     } catch (_) {
       setState(
         () => error =
@@ -298,6 +309,32 @@ class _SetupState extends State<SetupScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// Asks once before the app trusts the household's own [ca].
+  Future<bool> _askToTrust(PhoneCa ca) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Trust this certificate?'),
+        content: Text(
+          "This server's certificate comes from ${ca.name}, a certificate "
+          'authority someone added to this phone. Trust it for Kevin only '
+          'if it is your own.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Trust'),
+          ),
+        ],
+      ),
+    );
+    return yes ?? false;
   }
 
   @override

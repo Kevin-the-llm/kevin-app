@@ -18,6 +18,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'api.dart';
+import 'home_ca.dart';
 import 'store.dart';
 
 const _task = 'kevin-nudges';
@@ -160,6 +161,7 @@ void nudgeTask() {
     try {
       WidgetsFlutterBinding.ensureInitialized();
       await Store.prepare();
+      await loadHomeCa();
       await checkNudges();
     } catch (_) {
       // Away from home, server busy: the next check tries again.

@@ -16,6 +16,7 @@ class Store {
   static const _server = 'server', _cookie = 'refresh';
   static const _push = 'push', _seen = 'push-seen', _aloud = 'aloud';
   static const _ntfy = 'ntfy';
+  static const _homeCa = 'home-ca';
   static const _look = 'look', _textSize = 'text-size';
   static const _nudgesOff = 'nudges-off';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
@@ -29,6 +30,12 @@ class Store {
   /// The ntfy server the chat server listed at the last start (nudges.dart).
   static Future<String?> ntfy() => _s.read(key: _ntfy);
   static Future<void> setNtfy(String v) => _s.write(key: _ntfy, value: v);
+
+  /// The household's own CA, PEM text, when the server needs one
+  /// (home_ca.dart).
+  static Future<String?> homeCa() => _s.read(key: _homeCa);
+  static Future<void> setHomeCa(String? v) =>
+      v == null ? _s.delete(key: _homeCa) : _s.write(key: _homeCa, value: v);
 
   /// This person's own phone topic and its login (nudges.dart).
   static Future<Map<String, dynamic>?> pushLogin() async {

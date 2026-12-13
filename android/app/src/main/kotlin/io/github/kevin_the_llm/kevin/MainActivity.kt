@@ -10,7 +10,10 @@ import io.flutter.plugin.common.MethodChannel
  * It also takes the "type" tap of a home screen widget (KevinWidget.kt):
  * the app keeps it until the home screen asks for it ("takeType"), and
  * tells the home screen ("type") when the app was already open. The home
- * screen then opens a new chat (lib/widget_taps.dart). */
+ * screen then opens a new chat (lib/widget_taps.dart).
+ *
+ * Setup asks it for the certificate authorities the person added to the
+ * phone ("certificates", PhoneCertificates.kt). */
 class MainActivity : KevinActivity() {
     private var typeWaiting = false
     private var widgetChannel: MethodChannel? = null
@@ -43,6 +46,19 @@ class MainActivity : KevinActivity() {
                         }
                         else -> result.notImplemented()
                     }
+                }
+            }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/certificates")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "added" -> {
+                        try {
+                            result.success(PhoneCertificates.added())
+                        } catch (e: Exception) {
+                            result.error("unreadable", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }
