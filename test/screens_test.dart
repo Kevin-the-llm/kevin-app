@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
@@ -610,6 +611,25 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('What can I cook?'), findsOneWidget);
     expect(find.text('Soup.'), findsOneWidget);
+  });
+
+  testWidgets('Kevin\'s answers are light text in the dark theme', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: KevinApp.theme(Brightness.light),
+        darkTheme: KevinApp.theme(Brightness.dark),
+        themeMode: ThemeMode.dark,
+        home: ChatsScreen(api: FakeApi(), onSignedOut: () {}),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Dinner ideas'));
+    await t.pumpAndSettle();
+    // The answer is selectable, so its words are in a RenderEditable.
+    final answer = t.allRenderObjects.whereType<RenderEditable>().singleWhere(
+      (shown) => shown.plainText == 'Soup.',
+    );
+    expect(answer.text!.style!.color, KevinColors.dark.ink);
   });
 
   testWidgets('an app card shows and a tap opens its store', (t) async {
