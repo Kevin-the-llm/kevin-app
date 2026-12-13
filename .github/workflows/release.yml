@@ -3,6 +3,7 @@ name: Release
 # Publishes a signed APK when the version in pubspec.yaml on main names a
 # release that does not exist yet. The version 0.2.0+5 makes the release
 # v0.2.0 with Android build number 5; raise both for a new release.
+# The APK gets signed SLSA build provenance before the release is made.
 on:
   push:
     branches: [main]
@@ -90,8 +91,18 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  attest:
+    needs: build
+    permissions:
+      id-token: write
+      attestations: write
+    uses: kevin-the-llm/.github/.github/workflows/attest-files.yml@69afb92683e08d2a1bfc7010305e3fa77280f734
+    with:
+      artifact-name: release
+      subject-path: "*.apk"
+
   publish:
-    needs: [check, build]
+    needs: [check, build, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write     # to create the release and its tag
