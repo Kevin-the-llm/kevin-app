@@ -1,7 +1,8 @@
 // Kevin: the app to talk to Kevin, the self-hosted household assistant.
 //
 // Screens, in the order a person meets them:
-//   Setup  -> type the server address (only on the first start)
+//   Setup  -> type the server address (only on the first start), or try
+//             the demo with made-up data (demo_api.dart)
 //   Login  -> email and password
 //   Home   -> Kevin says hello and shows what waits for you (today.dart)
 //   Chats  -> list of conversations
@@ -18,6 +19,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'api.dart';
 import 'app_card_view.dart';
+import 'demo_api.dart';
 import 'errands.dart';
 import 'home_ca.dart';
 import 'home_chats.dart';
@@ -232,7 +234,16 @@ class _GateState extends State<Gate> {
     _listening = null;
     ChatScreen.clearDrafts();
     stopNudges();
-    setState(() {});
+    setState(() {
+      // Signing out of the demo goes back to the server address.
+      if (api is DemoApi) api = null;
+    });
+  }
+
+  /// Opens Kevin with made-up data. Nothing is saved, so the next start
+  /// shows the server address screen again.
+  void _startDemo() {
+    setState(() => api = DemoApi());
   }
 
   @override
@@ -247,6 +258,7 @@ class _GateState extends State<Gate> {
           await Store.setServer(server);
           setState(() => api = _api(server, null));
         },
+        onDemo: _startDemo,
       );
     }
     if (!a.hasLogin) {
@@ -267,8 +279,11 @@ class _GateState extends State<Gate> {
 // --- Setup -------------------------------------------------------------------
 
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key, required this.onDone});
+  const SetupScreen({super.key, required this.onDone, required this.onDemo});
   final Future<void> Function(String server) onDone;
+
+  /// Opens the demo, for people with no Kevin server yet.
+  final VoidCallback onDemo;
   @override
   State<SetupScreen> createState() => _SetupState();
 }
@@ -368,6 +383,11 @@ class _SetupState extends State<SetupScreen> {
           FilledButton(
             onPressed: busy ? null : _go,
             child: Text(busy ? 'Checking...' : 'Continue'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: busy ? null : widget.onDemo,
+            child: const Text('No server yet? Try the demo'),
           ),
         ],
       ),
