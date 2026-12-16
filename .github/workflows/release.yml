@@ -1,9 +1,9 @@
 name: Release
 
-# Publishes a signed APK when the version in pubspec.yaml on main names a
+# Publishes a signed APK and app bundle (AAB, for Google Play) when the version in pubspec.yaml on main names a
 # release that does not exist yet. The version 0.2.0+5 makes the release
 # v0.2.0 with Android build number 5; raise both for a new release.
-# The APK gets signed SLSA build provenance before the release is made.
+# The APK and AAB get signed SLSA build provenance before the release is made.
 on:
   push:
     branches: [main]
@@ -70,10 +70,12 @@ jobs:
       - name: Analyze, test and check the Android lock file
         run: bash scripts/validate.sh
 
-      - name: Build the release APK
-        run: flutter build apk --release
+      - name: Build the release APK and app bundle
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
 
-      - name: Sign the APK
+      - name: Sign the APK and app bundle
         env:
           ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
           ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
@@ -88,8 +90,11 @@ jobs:
           mkdir -p release
           bash scripts/sign-apk.sh build/app/outputs/flutter-apk/app-release.apk \
             "release/kevin-$VERSION.apk"
+          bash scripts/sign-aab.sh build/app/outputs/bundle/release/app-release.aab \
+            "release/kevin-$VERSION.aab"
           cd release
           sha256sum "kevin-$VERSION.apk" > "kevin-$VERSION.apk.sha256"
+          sha256sum "kevin-$VERSION.aab" > "kevin-$VERSION.aab.sha256"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -105,7 +110,8 @@ jobs:
     uses: kevin-the-llm/.github/.github/workflows/attest-files.yml@69afb92683e08d2a1bfc7010305e3fa77280f734
     with:
       artifact-name: release
-      subject-path: "*.apk"
+      # Every file: the APK, the AAB and their checksums.
+      subject-path: "*"
 
   publish:
     needs: [check, build, attest]

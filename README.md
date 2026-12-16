@@ -37,6 +37,11 @@ like Obtainium. Then:
 1. Type the address of your Kevin chat, for example `https://kevin.example.com`.
 2. Sign in with your chat account's email and password.
 
+**No server yet?** Tap **Try the demo** on the server address screen. It
+opens Kevin with made-up chats, errands and settings, needs no server and
+sends nothing. Google Play's reviewers use it too. Sign out in Settings to
+leave it.
+
 The app asks the chat server where the other servers are: it reads
 `https://<your chat address>/.well-known/kevin` and uses the `errands` and
 `ntfy` addresses listed there (kevin-server 0.3.0 and the kevin-deploy chart
@@ -90,8 +95,9 @@ server.
 ## Releases
 
 A new `version` in `pubspec.yaml`, merged to `main`, makes a release: the
-workflow builds the APK, signs it, and publishes it with its checksum on a
-GitHub release named after the version. Raise the build number after the `+`
+workflow builds the APK and the app bundle (`.aab`, for Google Play), signs
+both, and publishes them with their checksums on a GitHub release named after
+the version. Raise the build number after the `+`
 too, because Android installs only a higher one over an older build.
 
 The signing key is never in the repository. It comes from four repository
