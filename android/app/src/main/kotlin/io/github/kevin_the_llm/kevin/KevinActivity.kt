@@ -72,6 +72,7 @@ open class KevinActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "version" -> result.success(appVersion())
+                    "report" -> result.success(report(call.argument<String>("address") ?: ""))
                     else -> result.notImplemented()
                 }
             }
@@ -139,6 +140,20 @@ open class KevinActivity : FlutterActivity() {
         }
         return try {
             startActivity(intent)
+            null
+        } catch (e: ActivityNotFoundException) {
+            "missing"
+        }
+    }
+
+    /* A report of one of Kevin's answers (report.dart): a new GitHub issue
+     * in the browser. Only that issue page may open from here, checked again
+     * after Dart, so no other link can open. */
+    private fun report(address: String): String? {
+        if (!address.startsWith("https://github.com/kevin-the-llm/kevin-app/issues/new?")) return "bad"
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
         } catch (e: ActivityNotFoundException) {
             "missing"
