@@ -29,6 +29,7 @@ import 'photo.dart';
 import 'look.dart';
 import 'nudges.dart';
 import 'picture.dart';
+import 'report.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'today.dart';
@@ -1675,6 +1676,19 @@ class _Bubble extends StatelessWidget {
                     ),
                   if (message.failed && message.text.isEmpty)
                     const Text('Kevin could not answer.'),
+                  // Google Play asks AI chat apps for a way to report an answer.
+                  if (message.text.isNotEmpty || message.pictures.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: 'Report this answer',
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        color: k.soft,
+                        icon: const Icon(Icons.flag_outlined),
+                        onPressed: () => reportAnswer(context, message),
+                      ),
+                    ),
                 ],
               ),
             ),
