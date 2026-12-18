@@ -25,10 +25,22 @@ void main() {
   });
 
   test('a long answer is cut so the address stays short', () {
-    final address = reportAddress(_answer('a' * 5000));
-    final body = address.queryParameters['body']!;
-    expect(body.length, lessThan(reportTextLimit + 300));
-    expect(body, contains('…'));
+    final address = reportAddress(_answer('a' * 20000));
+    expect(address.toString().length, lessThan(8000));
+    expect(address.queryParameters['body'], contains('…'));
+  });
+
+  test('a long answer in Russian, Chinese or emoji fits too', () {
+    for (final letter in ['Я', '汉', '😀']) {
+      final address = reportAddress(_answer(letter * 3000));
+      expect(address.toString().length, lessThan(8000), reason: letter);
+      expect(address.queryParameters['body'], contains('$letter…'));
+    }
+  });
+
+  test('many short lines still fit, with their "> " counted', () {
+    final address = reportAddress(_answer('a\n' * 5000));
+    expect(address.toString().length, lessThan(8000));
   });
 
   testWidgets('the flag on Kevin\'s answer opens a report of that answer', (

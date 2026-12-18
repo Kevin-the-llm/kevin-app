@@ -13,9 +13,10 @@ const _channel = MethodChannel('io.github.kevin_the_llm.kevin/music');
 const reportIssuesAddress =
     'https://github.com/kevin-the-llm/kevin-app/issues/new';
 
-/// The most of an answer that goes into a report, so the address stays
-/// short enough for the browser.
-const reportTextLimit = 1500;
+/// The most room an answer may take in the address once encoded. GitHub
+/// refuses an address much over 8000 characters, and a letter outside
+/// English can take 6 to 12 characters there.
+const reportEncodedLimit = 6000;
 
 /// Opens [address] in the browser. Returns words for the person when it did
 /// not work, or null. Tests put a fake here.
@@ -31,13 +32,25 @@ Future<String?> _openOnDevice(Uri address) async {
   }
 }
 
+/// [words], cut so they stay under [reportEncodedLimit] once encoded into
+/// the address. Counted per whole character, so an emoji is never split.
+String shortenForReport(String words) {
+  final kept = StringBuffer();
+  var encodedLength = 0;
+  for (final rune in words.runes) {
+    final character = String.fromCharCode(rune);
+    encodedLength += Uri.encodeQueryComponent(character).length;
+    if (encodedLength > reportEncodedLimit) return '$kept…';
+    kept.write(character);
+  }
+  return kept.toString();
+}
+
 /// The issue address for a report of [message], with its words filled in.
 /// Only Kevin's answer goes in, never what the person asked.
 Uri reportAddress(Message message) {
-  var answer = message.text;
-  if (answer.length > reportTextLimit) {
-    answer = '${answer.substring(0, reportTextLimit)}…';
-  }
+  // Quoted first, so the "> " on each line counts toward the limit too.
+  final quoted = '> ${message.text.replaceAll('\n', '\n> ')}';
   final body = StringBuffer()
     ..writeln('**What was wrong with this answer?**')
     ..writeln()
@@ -45,7 +58,7 @@ Uri reportAddress(Message message) {
     ..writeln()
     ..writeln('**Kevin\'s answer**')
     ..writeln()
-    ..writeln('> ${answer.replaceAll('\n', '\n> ')}');
+    ..writeln(shortenForReport(quoted));
   if (message.pictures.isNotEmpty) {
     body
       ..writeln()
