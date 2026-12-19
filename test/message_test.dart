@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
+import 'package:kevin/music.dart';
 
 void main() {
   errandAddressTests();
@@ -555,6 +556,28 @@ void main() {
       expect(const QuickAnswer('Sunny.', 'weather').tools, isEmpty);
       expect(calls.single.$1, '/api/quick');
       expect(calls.single.$2, {'text': 'office lights on'});
+    });
+
+    test('a quick timer carries the clock app\'s step', () async {
+      answer = jsonEncode({
+        'handled': true,
+        'text': 'The clock app on this phone now has a timer of 5 minutes.',
+        'kind': 'clock',
+        'form': '{"device": "clock", "do": "timer", "seconds": 300}',
+      });
+      final got = await api().quick('set a timer for 5 minutes');
+      expect(got?.tools, ['clock']);
+      expect(got?.steps, [const MusicStep('timer', '', '300')]);
+    });
+
+    test('a clock answer without a step it can run goes to the model', () async {
+      answer = jsonEncode({
+        'handled': true,
+        'text': 'Done.',
+        'kind': 'clock',
+        'form': '{"device": "clock", "do": "timer", "seconds": 0}',
+      });
+      expect(await api().quick('set a timer'), isNull);
     });
 
     test(

@@ -758,7 +758,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final files = look == null ? null : await _seen(look);
     if (turn != _turn) return null;
     if (files == null) {
-      // The weather or the house: about a second, without the model.
+      // The weather, the clock or the house: about a second, without the
+      // model.
       final said = await api.quick(words);
       if (turn != _turn) return null;
       if (said != null) {
@@ -775,7 +776,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
               ) ??
               _parent;
         }
-        _music = const [];
+        _music = said.steps;
         _tools = said.tools;
         _apps = const [];
         return said.text;

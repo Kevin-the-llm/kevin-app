@@ -1125,6 +1125,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       tools: said.tools,
       pictures: const [],
       failed: false,
+      music: said.steps,
     );
     if (saved != null) {
       await _reload(quiet: true);
