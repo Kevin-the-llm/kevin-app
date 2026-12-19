@@ -378,6 +378,27 @@ void main() {
       expect(phone.listens, 2);
     });
 
+    testWidgets('a quick timer is said, then set in the clock app', (t) async {
+      final ran = <MusicStep>[];
+      final realRunMusic = runMusic;
+      runMusic = (step) async {
+        ran.add(step);
+        return null;
+      };
+      addTearDown(() => runMusic = realRunMusic);
+      api.heardQueue.add('Set a timer for 5 minutes');
+      api.quickAnswers['Set a timer for 5 minutes'] = const QuickAnswer(
+        'A timer of 5 minutes.',
+        'clock',
+        form: '{"device": "clock", "do": "timer", "seconds": 300}',
+      );
+      await open(t);
+      await say(t);
+      expect(api.spokenSent, isEmpty);
+      expect(phone.played, ['A timer of 5 minutes.']);
+      expect(ran, [const MusicStep('timer', '', '300')]);
+    });
+
     testWidgets('a card shows in the talk, and a tap ends the talk', (t) async {
       final opened = <String>[];
       openStore = (c) async {

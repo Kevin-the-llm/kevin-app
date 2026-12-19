@@ -57,16 +57,32 @@ class Conversation {
 /// What the errand server's quick door did (Api.quick): Kevin's answer, and
 /// "weather" or "home" (Home Assistant; "lights" from an older server).
 class QuickAnswer {
-  const QuickAnswer(this.text, this.kind);
+  const QuickAnswer(this.text, this.kind, {this.form = ''});
   final String text;
   final String kind;
+
+  /// For a timer or an alarm ("clock"): the clock app's step, the same JSON
+  /// line the chat's clock tools write (music.dart reads it).
+  final String form;
 
   /// Something Home Assistant did or answered ("home"; "lights" from an
   /// older server).
   bool get house => kind == 'home' || kind == 'lights';
 
   /// The tools a chat model answer would have used for the same ask.
-  List<String> get tools => house ? const ['home'] : const [];
+  List<String> get tools {
+    if (house) return const ['home'];
+    if (kind == 'clock') return const ['clock'];
+    return const [];
+  }
+
+  /// What the clock app on this phone should do: one step, or none.
+  List<MusicStep> get steps {
+    if (kind != 'clock') return const [];
+    final step = musicStep(form);
+    if (step == null) return const [];
+    return [step];
+  }
 }
 
 /// The sender of a saved quick answer from the house (Home Assistant).
@@ -714,8 +730,8 @@ class Api {
     return id;
   }
 
-  /// The errand server's quick door: the weather now, or one sentence for
-  /// Home Assistant's own matcher ("turn on the TV"), done in about a second
+  /// The errand server's quick door: the weather now, a timer or an alarm
+  /// on this phone, or one sentence for Home Assistant's own matcher ("turn on the TV"), done in about a second
   /// without the chat model. Returns Kevin's
   /// answer, or null when the ask is not one of those (then ask [send]).
   /// It never throws and never signs out: on any trouble the chat model
@@ -725,11 +741,16 @@ class Api {
       final json = await _errand(
         'POST',
         '/api/quick',
-        body: {'text': text},
+        // "clock": this app runs a timer or an alarm from the answer.
+        body: {'text': text, 'clock': true},
       ).timeout(quickPatience);
       if (json is Map && json['handled'] == true && json['text'] is String) {
         final said = withoutDirectionMarks(json['text'] as String).trim();
-        return said.isEmpty ? null : QuickAnswer(said, '${json['kind'] ?? ''}');
+        final kind = '${json['kind'] ?? ''}';
+        final form = json['form'] is String ? json['form'] as String : '';
+        // A clock answer without a step it can run would only say "done".
+        if (kind == 'clock' && musicStep(form) == null) return null;
+        return said.isEmpty ? null : QuickAnswer(said, kind, form: form);
       }
     } catch (_) {
       // Not handled. The chat model gets the ask.
