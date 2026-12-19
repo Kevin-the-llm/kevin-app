@@ -741,7 +741,8 @@ class Api {
       final json = await _errand(
         'POST',
         '/api/quick',
-        body: {'text': text},
+        // "clock": this app runs a timer or an alarm from the answer.
+        body: {'text': text, 'clock': true},
       ).timeout(quickPatience);
       if (json is Map && json['handled'] == true && json['text'] is String) {
         final said = withoutDirectionMarks(json['text'] as String).trim();

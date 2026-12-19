@@ -555,7 +555,7 @@ void main() {
       expect(const QuickAnswer('Done.', 'lights').tools, ['home']);
       expect(const QuickAnswer('Sunny.', 'weather').tools, isEmpty);
       expect(calls.single.$1, '/api/quick');
-      expect(calls.single.$2, {'text': 'office lights on'});
+      expect(calls.single.$2, {'text': 'office lights on', 'clock': true});
     });
 
     test('a quick timer carries the clock app\'s step', () async {
