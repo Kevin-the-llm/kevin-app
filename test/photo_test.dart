@@ -54,6 +54,19 @@ void main() {
     expect(photoFrom(null), isNull);
   });
 
+  test('the camera not allowed: the person is told where to allow it', () {
+    expect(
+      () => photoFrom({'error': 'refused'}, camera: true),
+      throwsA(
+        isA<PhotoProblem>().having(
+          (e) => e.message,
+          'message',
+          contains('Allow the camera'),
+        ),
+      ),
+    );
+  });
+
   test('no camera app, or a broken answer: a problem in plain words', () {
     expect(
       () => photoFrom({'error': 'missing'}, camera: true),

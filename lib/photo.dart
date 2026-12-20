@@ -64,6 +64,11 @@ Photo? photoFrom(Object? out, {bool camera = false}) {
           : 'This phone has no app to pick a photo.',
     );
   }
+  if (out['error'] == 'refused') {
+    throw PhotoProblem(
+      'Allow the camera for Kevin in the settings of the phone.',
+    );
+  }
   final bytes = out['bytes'];
   final w = out['width'];
   final h = out['height'];
