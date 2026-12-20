@@ -1,5 +1,6 @@
 package io.github.kevin_the_llm.kevin
 
+import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.SearchManager
@@ -261,21 +262,39 @@ open class KevinActivity : FlutterActivity() {
     private var photoWait: MethodChannel.Result? = null
 
     /* Opens the camera, or the phone's photo picker. The answer comes in
-     * onActivityResult. Neither needs a permission: the camera app takes the
-     * photo and the picker gives only the photos the person picks. The
-     * picker lets the person pick up to [MAX_PICK] photos at once. */
+     * onActivityResult. The picker needs no permission: it gives only the
+     * photos the person picks. The picker lets the person pick up to
+     * [MAX_PICK] photos at once. */
     private fun photo(from: String, result: MethodChannel.Result) {
         photoWait?.success(null)
         photoWait = result
-        val camera = from == "camera"
-        val intent = if (camera) {
-            File(cacheDir, PhotoProvider.FILE).delete()
-            val uri = PhotoProvider.uri(this)
-            Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-                .putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .also { it.clipData = ClipData.newRawUri("", uri) }
-        } else if (Build.VERSION.SDK_INT >= 33) {
+        if (from != "camera") {
+            openPicker()
+            return
+        }
+        // The manifest lists the camera permission for the live camera, so
+        // Android refuses the camera app to Kevin until the person allows it.
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), ASK_CAMERA)
+            return
+        }
+        openCamera()
+    }
+
+    /* The camera app, which writes its photo into PhotoProvider's one file. */
+    private fun openCamera() {
+        File(cacheDir, PhotoProvider.FILE).delete()
+        val uri = PhotoProvider.uri(this)
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .also { it.clipData = ClipData.newRawUri("", uri) }
+        startForPhoto(intent, TAKE_PHOTO)
+    }
+
+    /* The phone's photo picker, or the older "get content" on Android 12 and below. */
+    private fun openPicker() {
+        val intent = if (Build.VERSION.SDK_INT >= 33) {
             val most = minOf(MAX_PICK, MediaStore.getPickImagesMaxLimit())
             Intent(MediaStore.ACTION_PICK_IMAGES).also {
                 if (most > 1) it.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, most)
@@ -284,11 +303,36 @@ open class KevinActivity : FlutterActivity() {
             Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
+        startForPhoto(intent, PICK_PHOTO)
+    }
+
+    /* Starts the camera or the picker. If it cannot start, the waiting call
+     * gets the reason instead of the app closing. */
+    private fun startForPhoto(intent: Intent, requestCode: Int) {
         try {
-            startActivityForResult(intent, if (camera) TAKE_PHOTO else PICK_PHOTO)
+            startActivityForResult(intent, requestCode)
         } catch (e: ActivityNotFoundException) {
-            photoWait = null
-            result.success(mapOf("error" to "missing"))
+            answerPhoto(mapOf("error" to "missing"))
+        } catch (e: SecurityException) {
+            answerPhoto(mapOf("error" to "refused"))
+        }
+    }
+
+    /* Gives [answer] to the call that waits for a photo, if one still waits. */
+    private fun answerPhoto(answer: Map<String, Any>?) {
+        val result = photoWait ?: return
+        photoWait = null
+        result.success(answer)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != ASK_CAMERA || photoWait == null) return
+        val allowed = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (allowed) {
+            openCamera()
+        } else {
+            answerPhoto(mapOf("error" to "refused"))
         }
     }
 
@@ -408,6 +452,7 @@ open class KevinActivity : FlutterActivity() {
     companion object {
         const val TAKE_PHOTO = 4101
         const val PICK_PHOTO = 4102
+        const val ASK_CAMERA = 4103
         const val MAX_SIDE = 2048
         const val MAX_PICK = 10
         // A live camera frame is smaller: it goes with every sentence.
