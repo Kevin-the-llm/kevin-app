@@ -51,6 +51,13 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<ActivityItem> news = [];
   int watching = 0;
   bool loaded = false, offline = false;
+
+  /// False when the chat server does not answer either, so a chat cannot
+  /// work. Null while the app checks that.
+  bool? canChat;
+
+  /// Goes up with each load, so a late check cannot change a newer one.
+  int _loads = 0;
   KevinMove move = KevinMove.wave;
   Weather? weather;
   Timer? _weatherTimer;
@@ -105,6 +112,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   }
 
   Future<void> load() async {
+    _loads++;
     unawaited(_loadWeather());
     try {
       final q = await widget.api.approvals();
@@ -126,17 +134,44 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       });
     } on NotForThisAccount {
       // Not an owner's account: no errands, nothing to show, nothing wrong.
-      if (mounted) setState(() => loaded = true);
-    } on SignedOut {
-      widget.onSignedOut();
-    } catch (_) {
-      // The errand server may be off. The chat must still work.
       if (mounted) {
         setState(() {
           loaded = true;
-          offline = true;
+          offline = false;
         });
       }
+    } on SignedOut {
+      widget.onSignedOut();
+    } catch (_) {
+      await _showOffline();
+    }
+  }
+
+  /// Says what does not answer: only the errand server, or everything.
+  Future<void> _showOffline() async {
+    if (!mounted) return;
+    final thisLoad = _loads;
+    setState(() {
+      loaded = true;
+      offline = true;
+      canChat = null;
+    });
+    final chatServerAnswers = await _chatServerAnswers();
+    if (!mounted || thisLoad != _loads) return;
+    setState(() => canChat = chatServerAnswers);
+  }
+
+  String get _offlineWords => switch (canChat) {
+    true => 'The errand server does not answer. You can still chat.',
+    false => 'The app cannot reach the server.',
+    null => 'The errand server does not answer.',
+  };
+
+  Future<bool> _chatServerAnswers() async {
+    try {
+      return await widget.api.reachable().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return false;
     }
   }
 
@@ -148,7 +183,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       widget.onSignedOut();
       return;
     } catch (_) {
-      if (mounted) setState(() => offline = true);
+      await _showOffline();
       return;
     }
     await load();
@@ -172,6 +207,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   String get _summary {
     if (!loaded) return 'One moment...';
     final n = questions.length + news.length;
+    if (n == 0 && offline) return 'I cannot look for news now.';
     if (n == 0) return 'Nothing waits for you.';
     return 'I have $n ${n == 1 ? 'thing' : 'things'} for you.';
   }
@@ -348,8 +384,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    'The errand server does not answer. '
-                                    'You can still chat.',
+                                    _offlineWords,
                                     style: text.bodyMedium,
                                   ),
                                 ),
