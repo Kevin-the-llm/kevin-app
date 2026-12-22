@@ -590,3 +590,12 @@ class NarrowScroll extends StatelessWidget {
     child: Narrow(max: 480, child: child),
   );
 }
+
+/// [time] in words, 12-hour ("3:41 PM") or 24-hour ("15:41"), as the person
+/// set it on the phone.
+String phoneTime(BuildContext context, TimeOfDay time) {
+  final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
+  return MaterialLocalizations.of(
+    context,
+  ).formatTimeOfDay(time, alwaysUse24HourFormat: use24Hours);
+}
