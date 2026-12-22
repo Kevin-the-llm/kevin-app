@@ -15,3 +15,10 @@ Write code for a human reviewer reading the PR top to bottom. Readability beats 
 - Comments say why, not what. Keep them to 2 lines, 3 at most. Reasoning goes in the commit message.
 - No floating divider comments, like a blank line, a one-line `# section` comment, then more blank lines.
 - When a reviewer or tool suggests a dense rewrite, keep the plain version.
+
+## Pull request titles and releases
+
+- PR titles must be Conventional Commits. The `pr-title` check fails otherwise.
+- `fix:` and `feat:` titles go into `CHANGELOG.md` and F-Droid's "What's new", so write them for the people who use the app.
+- Use `ci:`, `chore:`, `docs:`, `test:` or `refactor:` for changes that people using the app won't notice.
+- Never bump the version by hand. release-please does it in its release PR.

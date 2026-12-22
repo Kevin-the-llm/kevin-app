@@ -2,7 +2,8 @@ name: Release
 
 # Publishes a signed APK and app bundle (AAB, for Google Play) when the version in pubspec.yaml on main names a
 # release that does not exist yet. The version 0.2.0+5 makes the release
-# v0.2.0 with Android build number 5; raise both for a new release.
+# v0.2.0 with Android build number 5. release-please raises both in its
+# release PR (see release-please.yml).
 # The APK and AAB get signed SLSA build provenance before the release is made.
 on:
   push:
@@ -117,7 +118,8 @@ jobs:
     needs: [check, build, attest]
     runs-on: ubuntu-latest
     permissions:
-      contents: write     # to create the release and its tag
+      contents: write       # to create the release and its tag
+      pull-requests: write  # to mark the release PR as released
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -132,6 +134,21 @@ jobs:
           gh release create "v$VERSION" release/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Kevin $VERSION" --generate-notes
+
+      # release-please opens no new release PR while a merged one still has
+      # "autorelease: pending". This workflow made the release, so mark it.
+      - name: Mark the release PR as released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '.[] | select(any(.labels[]; .name == "autorelease: pending")) | .number')
+          for release_pr in $release_prs; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$release_pr/labels/autorelease:%20pending" > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/issues/$release_pr/labels" -f "labels[]=autorelease: tagged" > /dev/null
+            echo "Marked PR #$release_pr as released."
+          done
 
   # Starts the F-Droid repo's Publish workflow, so the new APK is offered
   # there within minutes instead of at its next six-hourly run.

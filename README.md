@@ -94,11 +94,19 @@ server.
 
 ## Releases
 
-A new `version` in `pubspec.yaml`, merged to `main`, makes a release: the
-workflow builds the APK and the app bundle (`.aab`, for Google Play), signs
-both, and publishes them with their checksums on a GitHub release named after
-the version. Raise the build number after the `+`
-too, because Android installs only a higher one over an older build.
+Releases are automatic. PR titles are Conventional Commits, and release-please
+keeps a release PR open that bumps `pubspec.yaml` and writes `CHANGELOG.md`
+from them:
+
+- `fix: ...` and `feat: ...` go in the changelog, and F-Droid shows them as
+  "What's new". Write them for the people who use the app.
+- `ci:`, `chore:`, `docs:`, `test:` and `refactor:` stay out of the changelog
+  and make no release.
+
+When that PR merges, the workflow builds the APK and the app bundle (`.aab`,
+for Google Play), signs both, and publishes them with their checksums on a GitHub release named after
+the version. Do not change the version by hand: release-please raises the build
+number after the `+` too, because Android installs only a higher one.
 
 The signing key is never in the repository. It comes from four repository
 secrets: `ANDROID_SIGNING_KEYSTORE_BASE64` (the `.jks` file, base64-encoded),
