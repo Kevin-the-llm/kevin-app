@@ -51,6 +51,9 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<ActivityItem> news = [];
   int watching = 0;
   bool loaded = false, offline = false;
+
+  /// False when the chat server does not answer either, so a chat cannot work.
+  bool canChat = true;
   KevinMove move = KevinMove.wave;
   Weather? weather;
   Timer? _weatherTimer;
@@ -130,13 +133,26 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     } on SignedOut {
       widget.onSignedOut();
     } catch (_) {
-      // The errand server may be off. The chat must still work.
-      if (mounted) {
-        setState(() {
-          loaded = true;
-          offline = true;
-        });
-      }
+      await _showOffline();
+    }
+  }
+
+  /// Says what does not answer: only the errand server, or everything.
+  Future<void> _showOffline() async {
+    final chatServerAnswers = await _chatServerAnswers();
+    if (!mounted) return;
+    setState(() {
+      loaded = true;
+      offline = true;
+      canChat = chatServerAnswers;
+    });
+  }
+
+  Future<bool> _chatServerAnswers() async {
+    try {
+      return await widget.api.reachable();
+    } catch (_) {
+      return false;
     }
   }
 
@@ -148,7 +164,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       widget.onSignedOut();
       return;
     } catch (_) {
-      if (mounted) setState(() => offline = true);
+      await _showOffline();
       return;
     }
     await load();
@@ -172,6 +188,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   String get _summary {
     if (!loaded) return 'One moment...';
     final n = questions.length + news.length;
+    if (n == 0 && offline) return 'I cannot look for news now.';
     if (n == 0) return 'Nothing waits for you.';
     return 'I have $n ${n == 1 ? 'thing' : 'things'} for you.';
   }
@@ -348,8 +365,10 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    'The errand server does not answer. '
-                                    'You can still chat.',
+                                    canChat
+                                        ? 'The errand server does not answer. '
+                                              'You can still chat.'
+                                        : 'The app cannot reach the server.',
                                     style: text.bodyMedium,
                                   ),
                                 ),
