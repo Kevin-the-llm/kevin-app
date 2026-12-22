@@ -1,8 +1,10 @@
 // Words that never reached the server stay on the phone, ready to send again.
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kevin/api.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/music.dart';
@@ -38,6 +40,13 @@ class NoNetworkApi extends FakeApi {
       files: files,
     );
   }
+}
+
+/// Kevin answers, but his voice cannot be fetched.
+class NoSoundApi extends FakeApi {
+  @override
+  Future<Uint8List> say(String text, {String? voice}) async =>
+      throw const SocketException('no sound');
 }
 
 String wordsInBox(WidgetTester t) =>
@@ -104,9 +113,7 @@ void main() {
     expect(wordsInBox(t), isEmpty);
   });
 
-  testWidgets('the assistant panel keeps a question it could not send', (
-    t,
-  ) async {
+  void usePanelFakes() {
     VoiceScreen.device = QuietSpeaker.new;
     VoiceScreen.quiet = const Duration(hours: 1);
     VoiceScreen.askEvery = const Duration(milliseconds: 10);
@@ -118,17 +125,40 @@ void main() {
       VoiceScreen.askEvery = const Duration(milliseconds: 700);
       phoneLocked = realPhoneLocked;
     });
+  }
+
+  /// Types [question] in the assistant panel and sends it.
+  Future<void> askPanel(WidgetTester t, FakeApi api, String question) async {
     await t.pumpWidget(
-      app(VoiceScreen(api: NoNetworkApi(), panel: true, onSignedOut: () {})),
+      app(VoiceScreen(api: api, panel: true, onSignedOut: () {})),
     );
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.byType(TextField));
     await t.pump();
-    await t.enterText(find.byType(TextField), 'What time is it?');
+    await t.enterText(find.byType(TextField), question);
     await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pump(const Duration(seconds: 1));
     await t.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('a question the panel already answered does not come back', (
+    t,
+  ) async {
+    usePanelFakes();
+    final api = NoSoundApi();
+    api.quickAnswers['Lights on'] = const QuickAnswer('Done.', 'home');
+    await askPanel(t, api, 'Lights on');
+    expect(find.text('I could not reach the server.'), findsOneWidget);
+    expect(wordsInBox(t), isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the assistant panel keeps a question it could not send', (
+    t,
+  ) async {
+    usePanelFakes();
+    await askPanel(t, NoNetworkApi(), 'What time is it?');
     expect(find.text('I could not reach the server.'), findsOneWidget);
     expect(wordsInBox(t), 'What time is it?');
     expect(find.byTooltip('Send'), findsOneWidget);

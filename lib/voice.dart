@@ -581,7 +581,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     await _reply(words, turn, look: look);
   }
 
-  /// True once the server took the words of this turn.
+  /// True once the server took the words of this turn, or did what they ask.
   bool _reachedServer = false;
 
   /// Words from the keyboard, in the panel.
@@ -708,6 +708,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final weather = await api.quickWeather(words);
     if (turn != _turn) return null;
     if (weather != null) {
+      _reachedServer = true;
       _forgetWhatTheLastAnswerUsed();
       return weather.text;
     }
@@ -781,6 +782,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       final said = await api.quick(words);
       if (turn != _turn) return null;
       if (said != null) {
+        _reachedServer = true;
         final chat = _chat;
         // Saved into the chat when it exists; a new chat cannot be made
         // without the model, so then the answer is only heard.
