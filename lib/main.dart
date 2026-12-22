@@ -866,7 +866,19 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Show the chat. When Kevin still works on a reply (a video takes a
   /// minute), show him thinking and wait for it.
   Future<void> _open({bool quiet = false}) async {
-    await _reload(first: !quiet, quiet: quiet);
+    _checkingReply = true;
+    try {
+      await _reload(first: !quiet, quiet: quiet);
+      await _waitForOpenReply();
+    } finally {
+      if (mounted) setState(() => _checkingReply = false);
+    }
+  }
+
+  /// True until the server said if Kevin still writes the last answer.
+  bool _checkingReply = false;
+
+  Future<void> _waitForOpenReply() async {
     final id = conversationId;
     if (!mounted || id == null || waiting || pending != null) return;
     try {
@@ -1217,7 +1229,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
         _Bubble(
           message: m,
           api: widget.api,
-          working: waiting && m == messages.last,
+          working: (waiting || _checkingReply) && m == messages.last,
         ),
       if (pending != null || waiting) ...[
         if (pending != null && _sendingPhotos.isNotEmpty)

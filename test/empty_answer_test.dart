@@ -1,4 +1,6 @@
 // An answer with nothing in it: the bubble must say so, not stay empty.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/kevin_avatar.dart';
@@ -15,6 +17,17 @@ Message _answer({List<String> tools = const []}) => Message(
   pictures: const [],
   failed: false,
 );
+
+/// The server takes a while to say if Kevin still writes.
+class SlowReplyingApi extends FakeApi {
+  final replyingGate = Completer<void>();
+
+  @override
+  Future<bool> replying(String id) async {
+    await replyingGate.future;
+    return false;
+  }
+}
 
 void main() {
   setUp(() => KevinAvatar.live = false);
@@ -48,6 +61,18 @@ void main() {
     expect(find.text('Kevin could not answer.'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(minutes: 1)); // timers of the open chat
+  });
+
+  testWidgets('while the app asks if Kevin still writes, it says nothing yet', (
+    t,
+  ) async {
+    final api = SlowReplyingApi();
+    api.store['c1'] = [api.store['c1']!.first, _answer()];
+    await openChat(t, api);
+    expect(find.text('Kevin could not answer.'), findsNothing);
+    api.replyingGate.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Kevin could not answer.'), findsOneWidget);
   });
 
   testWidgets('an answer that only used a tool is not called a failure', (
