@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.2.5...v0.3.0) (2026-12-22)
+
+
+### Features
+
+* times follow your phone's 12-hour or 24-hour setting ([#26](https://github.com/Kevin-the-llm/kevin-app/issues/26)) ([4c819b0](https://github.com/Kevin-the-llm/kevin-app/commit/4c819b0c8d719ecb5deca86aa92084ec23dab5b6))
+
+
+### Bug Fixes
+
+* a chat with a half-written message shows the Send button ([#21](https://github.com/Kevin-the-llm/kevin-app/issues/21)) ([86677ab](https://github.com/Kevin-the-llm/kevin-app/commit/86677ab2d53bc0e208e78542038df8a4c1575842))
+* links in Kevin's answers open in the browser ([#22](https://github.com/Kevin-the-llm/kevin-app/issues/22)) ([a2d51f9](https://github.com/Kevin-the-llm/kevin-app/commit/a2d51f9680883817aa372fae2fee0f899aff315e))
+* you can read the phone's clock on the setup and sign-in screens ([#23](https://github.com/Kevin-the-llm/kevin-app/issues/23)) ([27610c3](https://github.com/Kevin-the-llm/kevin-app/commit/27610c39154c9d3ddc5676c490ea0934b97c47d3))
+* your answers to Kevin and your settings are saved again ([#19](https://github.com/Kevin-the-llm/kevin-app/issues/19)) ([66f4b2e](https://github.com/Kevin-the-llm/kevin-app/commit/66f4b2eaf6c1b56fac6380f57bfe2b2db799c35e))
+
 ## 0.2.5 (2026-12-20)
 
 * Taking a photo to attach no longer closes the app
