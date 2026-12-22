@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/picture.dart';
+import 'package:kevin/stage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens_test.dart' show FakeApi;
+import 'store_upgrade_test.dart' show useSecureBox;
 
 void main() {
   setUp(() => KevinAvatar.live = false);
@@ -31,6 +33,29 @@ void main() {
 
   testWidgets('the clock is light on the dark sign-in screen', (t) async {
     expect(await clockColour(t, signIn(), Brightness.dark), Brightness.light);
+  });
+
+  testWidgets('at night the clock is dark on a screen above the home screen', (
+    t,
+  ) async {
+    KevinStage.now = () => DateTime(2026, 12, 22, 23);
+    addTearDown(() => KevinStage.now = DateTime.now);
+    useSecureBox();
+    await t.pumpWidget(const KevinApp());
+    await t.pump();
+    final navigator = t.state<NavigatorState>(find.byType(Navigator).first);
+    void open(Widget screen) =>
+        navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    open(HomeScreen(api: FakeApi(), onSignedOut: () {}));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
+
+    open(ChatScreen(api: FakeApi(), conversation: null, onSignedOut: () {}));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
   });
 
   testWidgets('the clock stays light above a picture', (t) async {
