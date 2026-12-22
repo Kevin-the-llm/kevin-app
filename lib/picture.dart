@@ -2,9 +2,9 @@
 //
 // The picture is read from the chat server one time, as bytes. The same bytes
 // are shown, saved and shared, so what a person saves is what they looked at.
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -122,6 +122,7 @@ class _PictureState extends State<PictureScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         actions: [
           IconButton(
             tooltip: 'Save',
