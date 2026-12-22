@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/Kevin-the-llm/kevin-app/compare/v0.3.1...v0.3.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* you can read the phone's clock on every screen at night ([#29](https://github.com/Kevin-the-llm/kevin-app/issues/29)) ([43fef51](https://github.com/Kevin-the-llm/kevin-app/commit/43fef5118f4d8232e5909a4bec0a971e4f83aa90))
+
 ## [0.3.1](https://github.com/Kevin-the-llm/kevin-app/compare/v0.3.0...v0.3.1) (2026-12-22)
 
 
