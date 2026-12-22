@@ -17,8 +17,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 # A new version here, merged to main, makes a release
-# (.github/workflows/release.yml). Raise the build number after the + each
-# time too: Android installs only a higher one over an older build.
+# (.github/workflows/release.yml). release-please raises it and the build
+# number after the +: Android installs only a higher one over an older build.
 version: 0.2.5+8
 
 environment:
