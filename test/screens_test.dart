@@ -1029,7 +1029,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Found'), findsOneWidget);
     expect(find.textContaining('The page changed'), findsOneWidget);
-    expect(find.textContaining('2026-11-14 09:05'), findsOneWidget);
+    expect(find.textContaining('2026-11-14 9:05 AM'), findsOneWidget);
   });
 
   testWidgets('a to-do Kevin added can be undone', (t) async {
@@ -1722,23 +1722,23 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.textContaining('from 22:00 to 07:00'), findsOneWidget);
+    expect(find.textContaining('from 10:00 PM to 7:00 AM'), findsOneWidget);
     await t.ensureVisible(find.byType(DropdownButton<int>).first);
     await t.pumpAndSettle();
-    await t.tap(find.text('22:00'));
+    await t.tap(find.text('10:00 PM'));
     await t.pumpAndSettle();
-    await t.tap(find.text('20:00').last);
+    await t.tap(find.text('8:00 PM').last);
     await t.pumpAndSettle();
     expect(api.quiet.from, 20);
     expect(api.quiet.own, isTrue);
-    expect(find.textContaining('from 20:00 to 07:00'), findsOneWidget);
+    expect(find.textContaining('from 8:00 PM to 7:00 AM'), findsOneWidget);
     expect(find.text("These are the house's hours."), findsNothing);
     await t.ensureVisible(find.text("Use the house's hours"));
     await t.pumpAndSettle();
     await t.tap(find.text("Use the house's hours"));
     await t.pumpAndSettle();
     expect(api.quiet.own, isFalse);
-    expect(find.textContaining('from 22:00 to 07:00'), findsOneWidget);
+    expect(find.textContaining('from 10:00 PM to 7:00 AM'), findsOneWidget);
   });
 
   testWidgets('the hour pickers stay in place when the hours become your own', (
@@ -1756,9 +1756,9 @@ void main() {
     await t.ensureVisible(find.byType(DropdownButton<int>).last);
     await t.pumpAndSettle();
     final before = t.getTopLeft(find.byType(DropdownButton<int>).last);
-    await t.tap(find.text('22:00'));
+    await t.tap(find.text('10:00 PM'));
     await t.pumpAndSettle();
-    await t.tap(find.text('20:00').last);
+    await t.tap(find.text('8:00 PM').last);
     await t.pumpAndSettle();
     expect(find.text("Use the house's hours"), findsOneWidget);
     expect(t.getTopLeft(find.byType(DropdownButton<int>).last), before);
@@ -1780,7 +1780,7 @@ void main() {
     await t.tap(find.text('Try again'));
     await t.pumpAndSettle();
     expect(find.textContaining('cannot get your quiet hours'), findsNothing);
-    expect(find.textContaining('from 22:00 to 07:00'), findsOneWidget);
+    expect(find.textContaining('from 10:00 PM to 7:00 AM'), findsOneWidget);
   });
 
   testWidgets('a failed save shows no Try again, which would only reload', (
@@ -1797,9 +1797,9 @@ void main() {
     );
     await t.ensureVisible(find.byType(DropdownButton<int>).last);
     await t.pumpAndSettle();
-    await t.tap(find.text('07:00'));
+    await t.tap(find.text('7:00 AM'));
     await t.pumpAndSettle();
-    await t.tap(find.text('09:00').last);
+    await t.tap(find.text('9:00 AM').last);
     await t.pumpAndSettle();
     expect(find.textContaining('could not save'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
@@ -1819,15 +1819,15 @@ void main() {
     );
     await t.ensureVisible(find.byType(DropdownButton<int>).last);
     await t.pumpAndSettle();
-    await t.tap(find.text('07:00'));
+    await t.tap(find.text('7:00 AM'));
     await t.pumpAndSettle();
-    await t.tap(find.text('09:00').last);
+    await t.tap(find.text('9:00 AM').last);
     await t.pumpAndSettle();
     expect(
       find.textContaining('could not save your quiet hours'),
       findsOneWidget,
     );
-    expect(find.textContaining('from 22:00 to 07:00'), findsOneWidget);
+    expect(find.textContaining('from 10:00 PM to 7:00 AM'), findsOneWidget);
   });
 
   testWidgets(
@@ -2064,7 +2064,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.textContaining('from 21:00 to 21:00'), findsNothing);
+    expect(find.textContaining('from 9:00 PM to 9:00 PM'), findsNothing);
   });
 
   testWidgets('the quiet hour pickers fit a narrow phone at a big text size', (

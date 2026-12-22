@@ -74,8 +74,9 @@ Widget withTextSize(BuildContext context, Widget? child) {
   if (chosen == 1.0) return page;
   final phone = MediaQuery.textScalerOf(context);
   return MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TimesTextScaler(phone, chosen)),
+    data: MediaQuery.of(
+      context,
+    ).copyWith(textScaler: TimesTextScaler(phone, chosen)),
     child: page,
   );
 }
@@ -109,8 +110,9 @@ Future<String?> Function() appVersion = _askPhoneForVersion;
 
 Future<String?> _askPhoneForVersion() async {
   try {
-    return await const MethodChannel('io.github.kevin_the_llm.kevin/music')
-        .invokeMethod<String>('version');
+    return await const MethodChannel(
+      'io.github.kevin_the_llm.kevin/music',
+    ).invokeMethod<String>('version');
   } on PlatformException {
     return null;
   } on MissingPluginException {
@@ -801,7 +803,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// The sentence about the hours. The same start and end means none.
-  static String _quietWords(QuietHours hours) {
+  String _quietWords(QuietHours hours) {
     if (hours.from == hours.to) {
       return 'No quiet hours: Kevin may buzz your phone at any hour. Pick '
           'two different hours to set some.';
@@ -810,7 +812,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         '${_clock(hours.to)}. What comes then waits until after.';
   }
 
-  static String _clock(int hour) => '${hour.toString().padLeft(2, '0')}:00';
+  String _clock(int hour) =>
+      phoneTime(context, TimeOfDay(hour: hour, minute: 0));
 
   /// Weather place: the house's, or this person's own ZIP code. It counts for
   /// the home screen's weather and for weather nudges.
