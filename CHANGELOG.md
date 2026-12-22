@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/Kevin-the-llm/kevin-app/compare/v0.3.0...v0.3.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* a message that could not be sent stays in the box ([#20](https://github.com/Kevin-the-llm/kevin-app/issues/20)) ([dc22f86](https://github.com/Kevin-the-llm/kevin-app/commit/dc22f86f2db9d0dda8ce1dc6fe5f15385164e375))
+* an empty answer now says that Kevin could not answer ([#24](https://github.com/Kevin-the-llm/kevin-app/issues/24)) ([856905f](https://github.com/Kevin-the-llm/kevin-app/commit/856905fe37697cc8352dbf2f7d68be5f4441f29c))
+* the home screen says so when the app cannot reach the server ([#25](https://github.com/Kevin-the-llm/kevin-app/issues/25)) ([7fe6f41](https://github.com/Kevin-the-llm/kevin-app/commit/7fe6f41f0f5916066f8f2827893edc0ab877214d))
+
 ## [0.3.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.2.5...v0.3.0) (2026-12-22)
 
 
