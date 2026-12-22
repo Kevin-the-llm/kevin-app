@@ -874,7 +874,19 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Show the chat. When Kevin still works on a reply (a video takes a
   /// minute), show him thinking and wait for it.
   Future<void> _open({bool quiet = false}) async {
-    await _reload(first: !quiet, quiet: quiet);
+    _checkingReply = true;
+    try {
+      await _reload(first: !quiet, quiet: quiet);
+      await _waitForOpenReply();
+    } finally {
+      if (mounted) setState(() => _checkingReply = false);
+    }
+  }
+
+  /// True until the server said if Kevin still writes the last answer.
+  bool _checkingReply = false;
+
+  Future<void> _waitForOpenReply() async {
     final id = conversationId;
     if (!mounted || id == null || waiting || pending != null) return;
     try {
@@ -1230,7 +1242,12 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final k = KevinColors.of(context);
     final items = <Widget>[
-      for (final m in messages) _Bubble(message: m, api: widget.api),
+      for (final m in messages)
+        _Bubble(
+          message: m,
+          api: widget.api,
+          working: (waiting || _checkingReply) && m == messages.last,
+        ),
       if (pending != null || waiting) ...[
         if (pending != null && _sendingPhotos.isNotEmpty)
           Align(
@@ -1523,9 +1540,29 @@ MarkdownStyleSheet kevinMarkdownStyle(BuildContext context) {
 /// One message. Yours is coral and on the right. Kevin's is white, on the
 /// left, with his head next to it.
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.api});
+  const _Bubble({
+    required this.message,
+    required this.api,
+    this.working = false,
+  });
   final Message message;
   final Api api;
+
+  /// Kevin still writes this answer, so an empty one is not a failure yet.
+  final bool working;
+
+  /// True when there is nothing at all to show in Kevin's bubble.
+  bool get _nothingToShow =>
+      message.text.isEmpty &&
+      message.tools.isEmpty &&
+      message.pictures.isEmpty &&
+      message.videos.isEmpty &&
+      message.apps.isEmpty;
+
+  bool get _couldNotAnswer {
+    if (message.failed && message.text.isEmpty) return true;
+    return _nothingToShow && !working;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1693,8 +1730,7 @@ class _Bubble extends StatelessWidget {
                       styleSheet: kevinMarkdownStyle(context),
                       imageBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
-                  if (message.failed && message.text.isEmpty)
-                    const Text('Kevin could not answer.'),
+                  if (_couldNotAnswer) const Text('Kevin could not answer.'),
                   // Google Play asks AI chat apps for a way to report an answer.
                   if (message.text.isNotEmpty || message.pictures.isNotEmpty)
                     Align(
