@@ -789,6 +789,8 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     conversationId = widget.conversation?.id;
     _input.text = ChatScreen.drafts[conversationId ?? ''] ?? '';
+    // A draft is already in the box: the button must be "send" at once.
+    typing = _input.text.trim().isNotEmpty;
     _signOutsAtOpen = ChatScreen.signOuts;
     _input.addListener(_lookAtBox);
     _focus.addListener(_lookAtBox);
