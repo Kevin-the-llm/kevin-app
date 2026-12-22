@@ -1,4 +1,5 @@
 // The home screen with no network, and with only the errand server off.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,21 @@ class OfflineApi extends FakeApi {
     if (!chatWorks) throw const SocketException('no network');
     return true;
   }
+}
+
+/// Offline at first, and the check of the chat server hangs until [gate].
+class SlowCheckApi extends FakeApi {
+  bool online = false;
+  final gate = Completer<bool>();
+
+  @override
+  Future<List<Approval>> approvals() async {
+    if (!online) throw const SocketException('no network');
+    return const [];
+  }
+
+  @override
+  Future<bool> reachable() => gate.future;
 }
 
 /// An account that is not an owner's, on a phone with no network at first.
@@ -59,6 +75,23 @@ void main() {
     await openHome(t, chatWorks: true);
     expect(find.textContaining('You can still chat.'), findsOneWidget);
     expect(find.textContaining('Nothing waits for you.'), findsNothing);
+  });
+
+  testWidgets('a slow check does not hide the words or bring them back', (
+    t,
+  ) async {
+    final api = SlowCheckApi();
+    await t.pumpWidget(app(HomeScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('The errand server does not answer.'), findsOneWidget);
+
+    api.online = true;
+    await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off), findsNothing);
+    api.gate.complete(false);
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off), findsNothing);
   });
 
   testWidgets('the offline words go away when the network is back', (t) async {

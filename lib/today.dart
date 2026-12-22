@@ -52,8 +52,12 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   int watching = 0;
   bool loaded = false, offline = false;
 
-  /// False when the chat server does not answer either, so a chat cannot work.
-  bool canChat = true;
+  /// False when the chat server does not answer either, so a chat cannot
+  /// work. Null while the app checks that.
+  bool? canChat;
+
+  /// Goes up with each load, so a late check cannot change a newer one.
+  int _loads = 0;
   KevinMove move = KevinMove.wave;
   Weather? weather;
   Timer? _weatherTimer;
@@ -108,6 +112,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   }
 
   Future<void> load() async {
+    _loads++;
     unawaited(_loadWeather());
     try {
       final q = await widget.api.approvals();
@@ -144,18 +149,27 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
 
   /// Says what does not answer: only the errand server, or everything.
   Future<void> _showOffline() async {
-    final chatServerAnswers = await _chatServerAnswers();
     if (!mounted) return;
+    final thisLoad = _loads;
     setState(() {
       loaded = true;
       offline = true;
-      canChat = chatServerAnswers;
+      canChat = null;
     });
+    final chatServerAnswers = await _chatServerAnswers();
+    if (!mounted || thisLoad != _loads) return;
+    setState(() => canChat = chatServerAnswers);
   }
+
+  String get _offlineWords => switch (canChat) {
+    true => 'The errand server does not answer. You can still chat.',
+    false => 'The app cannot reach the server.',
+    null => 'The errand server does not answer.',
+  };
 
   Future<bool> _chatServerAnswers() async {
     try {
-      return await widget.api.reachable();
+      return await widget.api.reachable().timeout(const Duration(seconds: 10));
     } catch (_) {
       return false;
     }
@@ -370,10 +384,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    canChat
-                                        ? 'The errand server does not answer. '
-                                              'You can still chat.'
-                                        : 'The app cannot reach the server.',
+                                    _offlineWords,
                                     style: text.bodyMedium,
                                   ),
                                 ),
