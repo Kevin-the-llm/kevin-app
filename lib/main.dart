@@ -1033,7 +1033,8 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _send() async {
-    var text = _input.text.trim();
+    final typed = _input.text;
+    var text = typed.trim();
     final sent = photos;
     if ((text.isEmpty && sent.isEmpty) || pending != null || waiting) return;
     if (text.isEmpty) {
@@ -1051,6 +1052,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     _toEnd();
     final before = messages.isEmpty ? null : messages.last.id;
     _quiet();
+    var reachedServer = false;
     try {
       // The weather or the house: about a second, without the model.
       if (sent.isEmpty && await _quick(text)) return;
@@ -1067,6 +1069,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
         spoken: aloud,
         files: files,
       );
+      reachedServer = true;
       conversationId = id;
       await _waitFor(id);
       // Read out loud and music only for the answer that came in just now.
@@ -1083,16 +1086,22 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) setState(() => error = 'The app cannot reach the server.');
     } finally {
       if (mounted) {
+        final keepForOneMoreTry = error != null && !reachedServer;
         setState(() {
-          // Photos that never reached the server are kept for one more try.
-          if (error != null && sent.isNotEmpty && photos.isEmpty) {
-            photos = sent;
-          }
+          if (keepForOneMoreTry && photos.isEmpty) photos = sent;
           pending = null;
           _sendingPhotos = const [];
         });
+        if (keepForOneMoreTry) _putBack(typed);
       }
     }
+  }
+
+  /// Puts words that never reached the server back in the box, before
+  /// anything the person typed in the meantime.
+  void _putBack(String typed) {
+    final typedSince = _input.text;
+    _input.text = typedSince.isEmpty ? typed : '$typed\n$typedSince';
   }
 
   /// Quick asks and answers the chat server could not save (a new chat, or

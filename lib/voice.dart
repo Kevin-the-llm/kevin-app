@@ -581,6 +581,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     await _reply(words, turn, look: look);
   }
 
+  /// True once the server took the words of this turn, or did what they ask.
+  bool _reachedServer = false;
+
   /// Words from the keyboard, in the panel.
   Future<void> _typed(String text) async {
     final words = text.trim();
@@ -591,7 +594,21 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     await _stopMic();
     await device.stopPlaying().catchError((_) {});
     _show(() => trouble = '');
+    _reachedServer = false;
     await _reply(words, turn);
+    if (turn == _turn && trouble.isNotEmpty && !_reachedServer) {
+      _putBack(words);
+    }
+  }
+
+  /// Puts typed words that never reached the server back in the box, with
+  /// the Send button next to them, for one more try.
+  void _putBack(String words) {
+    _show(() {
+      _input.text = words;
+      heard = '';
+      state = VoiceState.typing;
+    });
   }
 
   /// Kevin answers [words], says the answer, and does what it asks for.
@@ -691,6 +708,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final weather = await api.quickWeather(words);
     if (turn != _turn) return null;
     if (weather != null) {
+      _reachedServer = true;
       _forgetWhatTheLastAnswerUsed();
       return weather.text;
     }
@@ -699,6 +717,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       // A chat of its own, never the open one: an earlier talk in that one
       // can hold private things.
       id = await api.send(words, spoken: true, locked: true);
+      _reachedServer = true;
     } on NoLockedChat {
       return null;
     }
@@ -763,6 +782,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       final said = await api.quick(words);
       if (turn != _turn) return null;
       if (said != null) {
+        _reachedServer = true;
         final chat = _chat;
         // Saved into the chat when it exists; a new chat cannot be made
         // without the model, so then the answer is only heard.
@@ -789,6 +809,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       spoken: true,
       files: files,
     );
+    _reachedServer = true;
     if (_chat != id) widget.onChat?.call(id);
     _chat = id;
     final all = await _waitForReply(id, turn);
