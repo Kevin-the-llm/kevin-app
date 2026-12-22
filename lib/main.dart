@@ -152,6 +152,11 @@ class KevinApp extends StatelessWidget {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         foregroundColor: k.ink,
+        // Flutter guesses from the bar's colour, and a see-through bar counts
+        // as dark: the phone's clock was white on cream.
+        systemOverlayStyle: brightness == Brightness.light
+            ? SystemUiOverlayStyle.dark
+            : SystemUiOverlayStyle.light,
       ),
       textTheme: t.copyWith(
         bodyLarge: w(t.bodyLarge, 17, FontWeight.w600),
