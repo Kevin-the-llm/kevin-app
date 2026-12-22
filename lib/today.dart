@@ -129,7 +129,12 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       });
     } on NotForThisAccount {
       // Not an owner's account: no errands, nothing to show, nothing wrong.
-      if (mounted) setState(() => loaded = true);
+      if (mounted) {
+        setState(() {
+          loaded = true;
+          offline = false;
+        });
+      }
     } on SignedOut {
       widget.onSignedOut();
     } catch (_) {

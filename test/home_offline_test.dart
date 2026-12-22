@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'screens_test.dart' show FakeApi, app;
 
@@ -22,6 +23,20 @@ class OfflineApi extends FakeApi {
     if (!chatWorks) throw const SocketException('no network');
     return true;
   }
+}
+
+/// An account that is not an owner's, on a phone with no network at first.
+class NotOwnerOfflineApi extends FakeApi {
+  bool online = false;
+
+  @override
+  Future<List<Approval>> approvals() async {
+    if (!online) throw const SocketException('no network');
+    throw NotForThisAccount();
+  }
+
+  @override
+  Future<bool> reachable() async => online;
 }
 
 void main() {
@@ -44,5 +59,18 @@ void main() {
     await openHome(t, chatWorks: true);
     expect(find.textContaining('You can still chat.'), findsOneWidget);
     expect(find.textContaining('Nothing waits for you.'), findsNothing);
+  });
+
+  testWidgets('the offline words go away when the network is back', (t) async {
+    final api = NotOwnerOfflineApi();
+    await t.pumpWidget(app(HomeScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('The app cannot reach the server.'), findsOneWidget);
+
+    api.online = true;
+    await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
+    await t.pumpAndSettle();
+    expect(find.text('The app cannot reach the server.'), findsNothing);
+    expect(find.textContaining('Nothing waits for you.'), findsOneWidget);
   });
 }
