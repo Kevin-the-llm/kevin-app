@@ -74,6 +74,7 @@ open class KevinActivity : FlutterActivity() {
                     }
                     "version" -> result.success(appVersion())
                     "report" -> result.success(report(call.argument<String>("address") ?: ""))
+                    "web" -> result.success(web(call.argument<String>("address") ?: ""))
                     else -> result.notImplemented()
                 }
             }
@@ -154,6 +155,21 @@ open class KevinActivity : FlutterActivity() {
         if (!address.startsWith("https://github.com/kevin-the-llm/kevin-app/issues/new?")) return "bad"
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (e: ActivityNotFoundException) {
+            "missing"
+        }
+    }
+
+    /* A link in an answer, after the person said yes to its address
+     * (lib/link.dart). Checked here again: only web pages open. */
+    private fun web(address: String): String? {
+        val uri = Uri.parse(address)
+        if (uri.scheme != "https" && uri.scheme != "http") return "bad"
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
         } catch (e: ActivityNotFoundException) {

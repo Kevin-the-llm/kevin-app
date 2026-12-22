@@ -24,6 +24,7 @@ import 'errands.dart';
 import 'home_ca.dart';
 import 'home_chats.dart';
 import 'kevin_avatar.dart';
+import 'link.dart';
 import 'music.dart';
 import 'photo.dart';
 import 'look.dart';
@@ -1672,6 +1673,7 @@ class _Bubble extends StatelessWidget {
                     MarkdownBody(
                       data: message.text,
                       selectable: true,
+                      onTapLink: (_, link, _) => openLink(context, link),
                       styleSheet: kevinMarkdownStyle(context),
                       imageBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
