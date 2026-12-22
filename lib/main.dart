@@ -155,9 +155,7 @@ class KevinApp extends StatelessWidget {
         foregroundColor: k.ink,
         // Flutter guesses from the bar's colour, and a see-through bar counts
         // as dark: the phone's clock was white on cream.
-        systemOverlayStyle: brightness == Brightness.light
-            ? SystemUiOverlayStyle.dark
-            : SystemUiOverlayStyle.light,
+        systemOverlayStyle: clockStyle(brightness),
       ),
       textTheme: t.copyWith(
         bodyLarge: w(t.bodyLarge, 17, FontWeight.w600),
@@ -196,10 +194,21 @@ class KevinApp extends StatelessWidget {
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
       themeMode: now.theme,
-      builder: withTextSize,
+      builder: (context, page) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // The home screen sets a light clock at night. Without a colour of
+        // their own, the cream screens on top of it would keep that.
+        value: clockStyle(Theme.of(context).brightness),
+        child: withTextSize(context, page),
+      ),
       home: const Gate(),
     ),
   );
+
+  /// Dark clock and icons on a light theme, light ones on a dark theme.
+  static SystemUiOverlayStyle clockStyle(Brightness theme) =>
+      theme == Brightness.light
+      ? SystemUiOverlayStyle.dark
+      : SystemUiOverlayStyle.light;
 }
 
 /// Decides which screen comes first.
