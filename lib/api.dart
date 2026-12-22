@@ -416,8 +416,12 @@ class Api {
     }
     if (cookie != null) req.headers.set(HttpHeaders.cookieHeader, cookie);
     if (body != null) {
+      final bytes = utf8.encode(jsonEncode(body));
       req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(body)));
+      // Without a length Dart sends the body in chunks, and the errand
+      // server then reads an empty body.
+      req.contentLength = bytes.length;
+      req.add(bytes);
     }
     final res = await req.close().timeout(const Duration(seconds: 60));
     final text = await utf8.decodeStream(res);
