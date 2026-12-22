@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/demo_api.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'screens_test.dart' show app;
 import 'store_upgrade_test.dart' show useSecureBox;
@@ -20,6 +21,20 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Server address'), findsNothing);
     expect(find.textContaining('library.example.com'), findsOneWidget);
+  });
+
+  testWidgets('a sign-out that comes after the app closed does nothing', (
+    t,
+  ) async {
+    useSecureBox();
+    await t.pumpWidget(app(const Gate()));
+    await t.pumpAndSettle();
+    await t.tap(find.text('No server yet? Try the demo'));
+    await t.pumpAndSettle();
+    final home = t.widget<HomeScreen>(find.byType(HomeScreen));
+
+    await t.pumpWidget(const SizedBox());
+    expect(home.onSignedOut, returnsNormally);
   });
 
   test('a message in the demo gets the demo reply in a new chat', () async {
