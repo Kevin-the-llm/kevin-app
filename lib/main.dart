@@ -241,6 +241,8 @@ class _GateState extends State<Gate> {
     _listening = null;
     ChatScreen.clearDrafts();
     stopNudges();
+    // A load that still ran when the app closed can get here late.
+    if (!mounted) return;
     setState(() {
       // Signing out of the demo goes back to the server address.
       if (api is DemoApi) api = null;
