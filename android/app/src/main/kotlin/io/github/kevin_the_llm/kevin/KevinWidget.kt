@@ -35,7 +35,8 @@ abstract class KevinWidget(private val layout: Int) : AppWidgetProvider() {
         private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
         /* The app's Settings tell the widgets whether the microphone is on.
-         * Off hides the talk button (lib/settings.dart). */
+         * Off hides the talk button (lib/settings.dart), and stops the
+         * wake word (WakeWord.kt). */
         private const val PREFS = "kevin_widget"
         private const val MIC = "mic"
 
@@ -43,9 +44,10 @@ abstract class KevinWidget(private val layout: Int) : AppWidgetProvider() {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(MIC, on).apply()
             refresh(context)
+            WakeWord.service?.startOrStopListening()
         }
 
-        private fun micOn(context: Context): Boolean =
+        fun micOn(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(MIC, true)
 
         /* Gives every Kevin widget its taps again. The app calls it when it

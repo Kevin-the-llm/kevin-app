@@ -4,7 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Nudges from Kevin show as phone notifications (Android 13+ asks). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- A spoken talk with Kevin. The sound goes to the home server only. -->
+    <!-- A spoken talk with Kevin. The sound goes to the home server only.
+         "Hey Kevin" is heard on the phone itself. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- The live camera in the spoken talk. The app asks only when the person
          taps the camera button. Each frame goes to the home server only. -->
@@ -85,6 +86,35 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <!-- Kevin as the assistant, in the background (KevinVoiceService.kt):
+             it opens the panel above, and listens for "Hey Kevin" when the
+             person turned that on. Only Android itself may start these. -->
+        <service
+            android:name=".KevinVoiceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/kevin_voice_service"/>
+        </service>
+        <service
+            android:name=".KevinSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+        <service
+            android:name=".NoRecognitionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/no_recognition_service"/>
+        </service>
         <!-- Kevin on the home screen (KevinWidget.kt): the bar and the
              square. They show no data; a tap opens the app or the panel. -->
         <receiver

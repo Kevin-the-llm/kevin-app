@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android asks of a voice assistant service. Without all of these,
+     Android does not start KevinVoiceService (KevinVoiceService.kt). -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="io.github.kevin_the_llm.kevin.KevinSessionService"
+    android:recognitionService="io.github.kevin_the_llm.kevin.NoRecognitionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"/>
