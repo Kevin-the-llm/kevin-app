@@ -482,6 +482,10 @@ class FakeWakeWordPhone {
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, _answer);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    // Without an answer here, the microphone switch waits for ever.
+    const widgets = MethodChannel('io.github.kevin_the_llm.kevin/widget');
+    messenger.setMockMethodCallHandler(widgets, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(widgets, null));
   }
 
   String mode = 'off';
@@ -2394,6 +2398,23 @@ void main() {
     await t.tap(find.text('Always'));
     await t.pumpAndSettle();
     expect(phone.mode, 'off');
+    expect(find.textContaining('Allow the microphone'), findsOneWidget);
+  });
+
+  testWidgets('turning the microphone on asks for it when "Hey Kevin" is on', (
+    t,
+  ) async {
+    fakePhoneStorage(t);
+    FakeWakeWordPhone(t);
+    addTearDown(() => phoneParts.value = PhoneParts.all);
+    phoneParts.value = const PhoneParts(mic: false, camera: true);
+    await openWakeWordSettings(t, microphone: NoMicrophone());
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Allow the microphone'), findsNothing);
+
+    await t.tap(find.text('Microphone'));
+    await t.pumpAndSettle();
     expect(find.textContaining('Allow the microphone'), findsOneWidget);
   });
 

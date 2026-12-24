@@ -952,6 +952,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     setState(() {});
     if (!await Store.setMicOff(!on)) _notSaved();
     await WidgetTaps.setMic(on);
+    // "Hey Kevin" may have been chosen while the microphone was off, so
+    // Android was not asked for it yet. Choosing it again asks.
+    if (on && wakeWordMode != WakeWordMode.off) {
+      await _setWakeWordMode(wakeWordMode);
+    }
   }
 
   Future<void> _setCamera(bool on) async {
