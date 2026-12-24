@@ -11,6 +11,7 @@ import 'dart:io';
 import 'app_card.dart';
 import 'music.dart';
 import 'photo.dart';
+import 'weather_card.dart';
 
 import 'dart:math';
 import 'dart:typed_data';
@@ -61,8 +62,9 @@ class QuickAnswer {
   final String text;
   final String kind;
 
-  /// For a timer or an alarm ("clock"): the clock app's step, the same JSON
-  /// line the chat's clock tools write (music.dart reads it).
+  /// The same JSON line a chat tool writes. For a timer or an alarm
+  /// ("clock"): the clock app's step (music.dart reads it). For the weather:
+  /// the card (weather_card.dart reads it).
   final String form;
 
   /// Something Home Assistant did or answered ("home"; "lights" from an
@@ -75,6 +77,9 @@ class QuickAnswer {
     if (kind == 'clock') return const ['clock'];
     return const [];
   }
+
+  /// The weather card, or null when this answer has none.
+  WeatherCard? get weather => kind == 'weather' ? weatherCard(form) : null;
 
   /// What the clock app on this phone should do: one step, or none.
   List<MusicStep> get steps {
@@ -99,6 +104,7 @@ class Message {
     this.videos = const [],
     this.music = const [],
     this.apps = const [],
+    this.weather,
   });
   final String id;
   final bool fromUser;
@@ -117,6 +123,9 @@ class Message {
   /// Store cards for apps Kevin found (app_card.dart), from the tool output.
   final List<AppCard> apps;
 
+  /// The weather card, from the tool output (weather_card.dart).
+  final WeatherCard? weather;
+
   // The exact form of a clip's address, and any text that looks like a link
   // to one (the model sometimes changes a letter when it copies the link).
   static final _clip = RegExp(r'/videos/[0-9a-f]{32}/kevin_\d{5}_\.mp4');
@@ -130,6 +139,7 @@ class Message {
     final videos = <String>[];
     final music = <MusicStep>[];
     final apps = <AppCard>[];
+    WeatherCard? weather;
     for (final part in (m['content'] as List? ?? const [])) {
       if (part is! Map) continue;
       if (part['type'] == 'text') {
@@ -152,6 +162,8 @@ class Message {
             ? 'clock'
             : tool == 'find_app'
             ? 'apps'
+            : tool == weatherTool
+            ? 'weather'
             : name.contains('_mcp_')
             ? name.split('_mcp_').last
             : name;
@@ -177,6 +189,9 @@ class Message {
               if (!apps.contains(c)) apps.add(c);
             }
           }
+          // As above: a card only from the weather tool. The last one wins,
+          // because a first look can be for the wrong day.
+          if (tool == weatherTool) weather = weatherCard(out) ?? weather;
         }
       }
     }
@@ -221,6 +236,7 @@ class Message {
       videos: videos,
       music: m['isCreatedByUser'] == true ? const [] : music,
       apps: m['isCreatedByUser'] == true ? const [] : apps,
+      weather: m['isCreatedByUser'] == true ? null : weather,
     );
   }
 }
@@ -775,7 +791,8 @@ class Api {
       if (json is! Map || json['handled'] != true) return null;
       if (json['kind'] != 'weather' || json['text'] is! String) return null;
       final said = withoutDirectionMarks(json['text'] as String).trim();
-      return said.isEmpty ? null : QuickAnswer(said, 'weather');
+      final form = json['form'] is String ? json['form'] as String : '';
+      return said.isEmpty ? null : QuickAnswer(said, 'weather', form: form);
     } catch (_) {
       return null;
     }
@@ -827,6 +844,7 @@ class Api {
           'messageId': answerId,
           'parentMessageId': askId,
           'text': answer.text,
+          if (answer.weather != null) 'content': _weatherContent(answer),
           // Marks an answer from the house, so the chat still sorts into the
           // Home list (home_chats.dart). The text alone holds no tool.
           'sender': answer.house
@@ -840,6 +858,23 @@ class Api {
       return null;
     }
   }
+
+  /// A quick weather answer in the parts the chat model's own answer has, so
+  /// the card is still there when the chat is opened again.
+  static List<Map<String, dynamic>> _weatherContent(QuickAnswer answer) => [
+    {
+      'type': 'tool_call',
+      'tool_call': {
+        'id': 'call_${_uuid()}',
+        'name': '${weatherTool}_mcp_errands',
+        'args': '{}',
+        'type': 'tool_call',
+        'progress': 1,
+        'output': answer.form,
+      },
+    },
+    {'type': 'text', 'text': answer.text},
+  ];
 
   /// Puts a photo on the chat server, for the next message. Kevin sees it
   /// with the message; the picture tool can change it. Returns what [send]

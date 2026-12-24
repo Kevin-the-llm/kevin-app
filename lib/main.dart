@@ -36,6 +36,7 @@ import 'store.dart';
 import 'today.dart';
 import 'video.dart';
 import 'voice.dart';
+import 'weather_card_view.dart';
 import 'widget_taps.dart';
 
 Future<void> main() async {
@@ -1166,6 +1167,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       pictures: const [],
       failed: false,
       music: said.steps,
+      weather: said.weather,
     );
     if (saved != null) {
       await _reload(quiet: true);
@@ -1730,6 +1732,8 @@ class _Bubble extends StatelessWidget {
                     ],
                   // Apps Kevin found: a card that opens the store.
                   for (final a in message.apps) AppCardView(a),
+                  if (message.weather != null)
+                    WeatherCardView(message.weather!),
                   if (message.text.isNotEmpty)
                     // Kevin writes Markdown (lists, bold, code).
                     // Pictures in the text are not loaded: a picture address

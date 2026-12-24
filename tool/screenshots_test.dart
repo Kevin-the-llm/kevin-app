@@ -4,6 +4,7 @@
 //   flutter test tool/screenshots_test.dart --update-goldens
 //
 // The pictures land in tool/shots/ (git-ignored).
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -16,9 +17,11 @@ import 'package:kevin/main.dart';
 import 'package:kevin/settings.dart';
 import 'package:kevin/stage.dart';
 import 'package:kevin/voice.dart';
+import 'package:kevin/weather_card.dart';
 
 import '../test/screens_test.dart' show FakeApi;
 import '../test/voice_test.dart' show FakeVoice;
+import '../test/weather_card_test.dart' show dayForm, hourForm;
 
 Future<void> _font(String family, String path) async {
   final file = File(path);
@@ -81,6 +84,58 @@ void main() {
       'chat',
       ChatScreen(api: api, conversation: api.chats.first, onSignedOut: () {}),
     );
+  });
+  testWidgets('weather', (t) async {
+    for (final (name, form, words) in [
+      (
+        'today',
+        hourForm(),
+        "Today's forecast for Ankeny is sunny, with a high of 18°F and a "
+            'low of 13°F.',
+      ),
+      (
+        'week',
+        dayForm(7),
+        'It stays cold through Sunday, and snow is most likely then.',
+      ),
+    ]) {
+      final api = FakeApi();
+      final chat = api.chats.first;
+      api.store[chat.id] = [
+        Message(
+          id: 'ask',
+          fromUser: true,
+          text: name == 'today'
+              ? "What's the weather today?"
+              : 'What is the 7-day forecast?',
+          tools: const [],
+          pictures: const [],
+          failed: false,
+        ),
+        Message(
+          id: 'answer',
+          fromUser: false,
+          text: words,
+          tools: const ['weather'],
+          pictures: const [],
+          failed: false,
+          weather: weatherCard(jsonEncode(form)),
+        ),
+      ];
+      for (final mode in Brightness.values) {
+        await shot(
+          t,
+          'weather-$name-${mode.name}',
+          ChatScreen(
+            key: ValueKey('$name-$mode'),
+            api: api,
+            conversation: chat,
+            onSignedOut: () {},
+          ),
+          mode: mode,
+        );
+      }
+    }
   });
   testWidgets('errands', (t) async {
     await shot(
