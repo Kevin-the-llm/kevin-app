@@ -32,6 +32,10 @@ class WakeWord {
   static Future<bool> setMode(WakeWordMode mode) async =>
       await _ask<bool>('setMode', {'mode': mode.savedName}) ?? false;
 
+  /// False before Android 12: the settings page then hides the choice.
+  static Future<bool> isSupported() async =>
+      await _ask<bool>('isSupported') ?? false;
+
   /// True when Kevin is the assistant and Android runs his listening service.
   static Future<bool> isAssistant() async =>
       await _ask<bool>('isAssistant') ?? false;

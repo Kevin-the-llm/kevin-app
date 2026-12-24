@@ -91,6 +91,7 @@
              person turned that on. Only Android itself may start these. -->
         <service
             android:name=".KevinVoiceService"
+            android:enabled="@bool/has_voice_service"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter>
@@ -107,14 +108,7 @@
         <service
             android:name=".NoRecognitionService"
             android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION">
-            <intent-filter>
-                <action android:name="android.speech.RecognitionService"/>
-            </intent-filter>
-            <meta-data
-                android:name="android.speech"
-                android:resource="@xml/no_recognition_service"/>
-        </service>
+            android:permission="android.permission.BIND_VOICE_INTERACTION"/>
         <!-- Kevin on the home screen (KevinWidget.kt): the bar and the
              square. They show no data; a tap opens the app or the panel. -->
         <receiver

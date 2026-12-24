@@ -485,6 +485,7 @@ class FakeWakeWordPhone {
   }
 
   String mode = 'off';
+  bool isSupported = true;
   bool isAssistant = true;
   bool assistantPageOpened = false;
 
@@ -495,6 +496,8 @@ class FakeWakeWordPhone {
       case 'setMode':
         mode = (call.arguments as Map)['mode'] as String;
         return true;
+      case 'isSupported':
+        return isSupported;
       case 'isAssistant':
         return isAssistant;
       case 'chooseAssistant':
@@ -2372,6 +2375,14 @@ void main() {
     await t.tap(find.text('Choose the assistant'));
     await t.pumpAndSettle();
     expect(phone.assistantPageOpened, isTrue);
+  });
+
+  testWidgets('"Hey Kevin" is not offered before Android 12', (t) async {
+    fakePhoneStorage(t);
+    FakeWakeWordPhone(t).isSupported = false;
+    await openWakeWordSettings(t);
+    expect(find.text('Microphone'), findsOneWidget);
+    expect(find.text('Listen for "Hey Kevin"'), findsNothing);
   });
 
   testWidgets('"Hey Kevin" stays off without the microphone permission', (

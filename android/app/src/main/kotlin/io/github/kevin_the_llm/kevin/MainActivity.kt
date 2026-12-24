@@ -75,6 +75,7 @@ class MainActivity : KevinActivity() {
         when (call.method) {
             "mode" -> result.success(WakeWord.mode(this))
             "setMode" -> result.success(WakeWord.setMode(this, call.argument<String>("mode") ?: ""))
+            "isSupported" -> result.success(WakeWord.isSupported(this))
             "isAssistant" -> result.success(WakeWord.isAssistant(this))
             "chooseAssistant" -> result.success(openAssistantSettings())
             "talkStarted" -> {

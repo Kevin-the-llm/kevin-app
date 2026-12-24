@@ -89,7 +89,7 @@ none leaves the device until he hears it. Android shows its microphone sign
 the whole time. The model does not know who speaks, so a guest or the TV can
 wake him too.
 
-Android allows this only for the chosen assistant: Settings > Apps > Default
+It needs Android 12 or newer. Android allows this only for the chosen assistant: Settings > Apps > Default
 apps > Digital assistant app > Kevin. When Kevin was chosen before this
 version was installed, restart the device once.
 

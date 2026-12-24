@@ -187,6 +187,8 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   WakeWordMode wakeWordMode = WakeWordMode.off;
 
+  bool canHearWakeWord = false;
+
   /// Android runs the wake word only for the phone's chosen assistant.
   bool isAssistant = false;
   String? wakeWordTrouble;
@@ -215,10 +217,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _loadWakeWord() async {
+    final supported = await WakeWord.isSupported();
     final savedMode = await WakeWord.mode();
     final chosen = await WakeWord.isAssistant();
     if (!mounted) return;
     setState(() {
+      canHearWakeWord = supported;
       wakeWordMode = savedMode;
       isAssistant = chosen;
     });
@@ -574,7 +578,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   _nudgesCard(),
                   if (!ownersOnly) _placeCard(),
                   _partsCard(),
-                  _wakeWordCard(),
+                  if (canHearWakeWord) _wakeWordCard(),
                   _voiceCard(),
                   _accountCard(),
                   _aboutCard(),

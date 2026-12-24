@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Before Android 12, an assistant with a voice service also became the
+         speech typing of every other app, and Kevin has none. There, only
+         AssistActivity is the assistant, without "Hey Kevin". -->
+    <bool name="has_voice_service">false</bool>
+</resources>

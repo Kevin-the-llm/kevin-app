@@ -47,6 +47,9 @@ object WakeWord {
         service?.startOrStopListening()
     }
 
+    fun isSupported(context: Context): Boolean =
+        context.resources.getBoolean(R.bool.has_voice_service)
+
     /* Android starts the service only for the chosen assistant. */
     fun isAssistant(context: Context): Boolean = VoiceInteractionService.isActiveService(
         context, ComponentName(context, KevinVoiceService::class.java))

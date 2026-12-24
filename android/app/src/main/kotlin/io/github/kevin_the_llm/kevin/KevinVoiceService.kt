@@ -125,7 +125,8 @@ private class KevinSession(context: Context) : VoiceInteractionSession(context) 
 }
 
 /* Android takes an assistant only when it also names a speech recognizer.
- * Kevin's hearing is on the home server, so this one refuses every ask. */
+ * Kevin's hearing is on the home server, so this one refuses every ask. It
+ * has no intent filter: other apps must not find it for speech typing. */
 class NoRecognitionService : RecognitionService() {
     override fun onStartListening(intent: Intent?, callback: Callback) {
         callback.error(android.speech.SpeechRecognizer.ERROR_CLIENT)

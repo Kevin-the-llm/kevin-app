@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Not selectable: speech typing in other apps must keep the phone's own
-     recognizer, because Kevin's does nothing. -->
-<recognition-service xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:selectableAsDefault="false"
-    tools:targetApi="31"/>
