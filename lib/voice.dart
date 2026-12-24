@@ -689,9 +689,10 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Kevin's answer to [words]. On a locked phone only a safe ask runs: the
-  /// weather, or plain chat with no tools. Anything else waits for the
-  /// unlock, and nothing of it is sent to the tools or done before that.
+  /// Kevin's answer to [words]. On a locked phone only a safe ask runs: what
+  /// the server's locked door allows (the weather, timers, alarms, lights and
+  /// the like), or plain chat with no tools. Anything else waits for the
+  /// unlock, and nothing of it is done before that.
   Future<String?> _answerFor(
     String words,
     int turn,
@@ -712,13 +713,16 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// A locked phone's ask. Null when it needs the unlock: Kevin said so, or
   /// the server has no entry without tools.
   Future<String?> _askLocked(String words, int turn) async {
-    final sky = await api.quickWeather(words);
+    final quick = await api.quickLocked(words);
     if (turn != _turn) return null;
-    if (sky != null) {
+    if (quick != null) {
       _reachedServer = true;
+      // Its tools are left out: the server already checked that this answer
+      // is safe here, so it must not wait for the unlock.
       _forgetWhatTheLastAnswerUsed();
-      _weather = sky.weather;
-      return sky.text;
+      _music = quick.steps;
+      _weather = quick.weather;
+      return quick.text;
     }
     final String id;
     try {

@@ -833,7 +833,10 @@ void main() {
     testWidgets('on a locked phone the weather is answered', (t) async {
       locked = true;
       api.heardQueue.add('weather');
-      api.weatherAnswers['weather'] = 'It is sunny.';
+      api.lockedAnswers['weather'] = const QuickAnswer(
+        'It is sunny.',
+        'weather',
+      );
       await open(t);
       await say(t);
       expect(asked, 0);
@@ -842,10 +845,52 @@ void main() {
       expect(api.sent, isEmpty);
     });
 
-    testWidgets('on a locked phone the lights wait for the unlock, and the '
-        'house hears nothing before it', (t) async {
+    testWidgets('on a locked phone the lights work without the unlock', (
+      t,
+    ) async {
       locked = true;
       api.heardQueue.add('Lights on');
+      api.lockedAnswers['Lights on'] = const QuickAnswer(
+        'Turned on the lights',
+        'home',
+      );
+      await open(t);
+      await say(t);
+      expect(asked, 0);
+      expect(phone.played, ['Turned on the lights']);
+      expect(api.quickAsked, isEmpty);
+      expect(api.lockedSent, isEmpty);
+    });
+
+    testWidgets('on a locked phone a timer starts without the unlock', (
+      t,
+    ) async {
+      final ran = <MusicStep>[];
+      final realRun = runMusic;
+      runMusic = (step) async {
+        ran.add(step);
+        return null;
+      };
+      addTearDown(() => runMusic = realRun);
+      locked = true;
+      api.heardQueue.add('Set a timer for 5 minutes');
+      api.lockedAnswers['Set a timer for 5 minutes'] = const QuickAnswer(
+        'Your 5 minute timer is set.',
+        'clock',
+        form: '{"device": "clock", "do": "timer", "seconds": 300, "label": ""}',
+      );
+      await open(t);
+      await say(t);
+      expect(asked, 0);
+      expect(phone.played, ['Your 5 minute timer is set.']);
+      expect(ran.single.action, 'timer');
+      expect(ran.single.mode, '300');
+    });
+
+    testWidgets('on a locked phone the front door waits for the unlock, and '
+        'the open door of the server hears nothing before it', (t) async {
+      locked = true;
+      api.heardQueue.add('Unlock the door');
       api.lockedReply = 'Unlock.';
       api.nextTools = const ['home'];
       await open(t);
@@ -861,8 +906,8 @@ void main() {
       locked = false;
       await t.pump(const Duration(seconds: 1));
       await t.pump(const Duration(milliseconds: 50));
-      expect(api.quickAsked, ['Lights on']);
-      expect(phone.played, ['Reply to: Lights on']);
+      expect(api.quickAsked, ['Unlock the door']);
+      expect(phone.played, ['Reply to: Unlock the door']);
     });
 
     testWidgets('a server with no entry for a locked phone: every ask waits '
