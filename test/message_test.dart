@@ -511,10 +511,12 @@ void main() {
     late List<(String, Object?)> calls;
     var answer = '{"handled": false}';
     var status = 200;
+    var hasLockedDoor = true;
 
     setUp(() async {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       calls = [];
+      hasLockedDoor = true;
       answer = '{"handled": false}';
       status = 200;
       server.listen((r) async {
@@ -530,8 +532,12 @@ void main() {
           );
         } else {
           calls.add((r.uri.path, body.isEmpty ? null : jsonDecode(body)));
-          r.response.statusCode = r.uri.path == '/api/quick' ? status : 201;
-          r.response.write(r.uri.path == '/api/quick' ? answer : '{}');
+          final isQuick = r.uri.path.startsWith('/api/quick');
+          r.response.statusCode = isQuick ? status : 201;
+          if (r.uri.path == '/api/quick/locked' && !hasLockedDoor) {
+            r.response.statusCode = 404;
+          }
+          r.response.write(isQuick ? answer : '{}');
         }
         await r.response.close();
       });
@@ -570,15 +576,40 @@ void main() {
       expect(got?.steps, [const MusicStep('timer', '', '300')]);
     });
 
-    test('a clock answer without a step it can run goes to the model', () async {
-      answer = jsonEncode({
-        'handled': true,
-        'text': 'Done.',
-        'kind': 'clock',
-        'form': '{"device": "clock", "do": "timer", "seconds": 0}',
-      });
-      expect(await api().quick('set a timer'), isNull);
+    test(
+      'a locked phone asks the locked door, and never the open one',
+      () async {
+        answer =
+            '{"handled": true, "text": "Turned on the TV", "kind": "home"}';
+        final got = await api().quickLocked('turn on the tv');
+        expect((got?.text, got?.kind), ('Turned on the TV', 'home'));
+        expect(calls.single.$1, '/api/quick/locked');
+        expect(calls.single.$2, {'text': 'turn on the tv', 'clock': true});
+        answer = '{"handled": false}';
+        expect(await api().quickLocked('unlock the door'), isNull);
+        expect(calls.last.$1, '/api/quick/locked');
+      },
+    );
+
+    test('an older server gives a locked phone the weather', () async {
+      hasLockedDoor = false;
+      answer = '{"handled": true, "text": "Sunny.", "kind": "weather"}';
+      expect((await api().quickLocked('weather'))?.text, 'Sunny.');
+      expect(calls.last.$1, '/api/quick/weather');
     });
+
+    test(
+      'a clock answer without a step it can run goes to the model',
+      () async {
+        answer = jsonEncode({
+          'handled': true,
+          'text': 'Done.',
+          'kind': 'clock',
+          'form': '{"device": "clock", "do": "timer", "seconds": 0}',
+        });
+        expect(await api().quick('set a timer'), isNull);
+      },
+    );
 
     test(
       'not handled, an error, or a login refusal is null, never a throw',

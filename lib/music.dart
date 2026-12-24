@@ -188,8 +188,8 @@ Future<void> openKevin() async {
   } catch (_) {}
 }
 
-/// What Kevin may say on a locked phone: only an answer that used no tool
-/// (plain chat, the weather). The house, errands, memories and the rest can
-/// do or tell things meant for the owner, so such an answer waits for the
-/// unlock.
+/// What Kevin may say when the phone locked after the ask: only an answer
+/// that used no tool (plain chat, the weather). The house, errands, memories
+/// and the rest can do or tell things meant for the owner, so such an answer
+/// waits for the unlock.
 bool safeOnLockScreen(List<String> tools) => tools.isEmpty;

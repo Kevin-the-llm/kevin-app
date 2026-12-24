@@ -764,18 +764,43 @@ class Api {
         // "clock": this app runs a timer or an alarm from the answer.
         body: {'text': text, 'clock': true},
       ).timeout(quickPatience);
-      if (json is Map && json['handled'] == true && json['text'] is String) {
-        final said = withoutDirectionMarks(json['text'] as String).trim();
-        final kind = '${json['kind'] ?? ''}';
-        final form = json['form'] is String ? json['form'] as String : '';
-        // A clock answer without a step it can run would only say "done".
-        if (kind == 'clock' && musicStep(form) == null) return null;
-        return said.isEmpty ? null : QuickAnswer(said, kind, form: form);
-      }
+      return _quickAnswer(json);
     } catch (_) {
       // Not handled. The chat model gets the ask.
     }
     return null;
+  }
+
+  /// What a quick door answered, or null when it did not handle the ask.
+  QuickAnswer? _quickAnswer(dynamic json) {
+    if (json is! Map || json['handled'] != true) return null;
+    if (json['text'] is! String) return null;
+    final said = withoutDirectionMarks(json['text'] as String).trim();
+    if (said.isEmpty) return null;
+    final kind = '${json['kind'] ?? ''}';
+    final form = json['form'] is String ? json['form'] as String : '';
+    // A clock answer without a step it can run would only say "done".
+    if (kind == 'clock' && musicStep(form) == null) return null;
+    return QuickAnswer(said, kind, form: form);
+  }
+
+  /// [quick] for a locked phone. The server does only what is safe for
+  /// anyone who holds the phone, and null means that the ask needs the
+  /// unlock or the chat. An older server has only the weather here.
+  Future<QuickAnswer?> quickLocked(String text) async {
+    try {
+      final json = await _errand(
+        'POST',
+        '/api/quick/locked',
+        body: {'text': text, 'clock': true},
+      ).timeout(quickPatience);
+      return _quickAnswer(json);
+    } on ApiError catch (error) {
+      if (error.status == 404) return quickWeather(text);
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// The weather now, for a locked phone. Unlike [quick] this door never

@@ -52,12 +52,24 @@ the errand, voice and weather parts do not.
 ### On a locked phone
 
 The assistant panel can open over the lock screen. While the phone is
-locked, Kevin runs only asks that are safe for anyone holding the phone: the
-weather, and plain chat with no tools, in a chat of its own. For anything
-else (the house, errands, memories, to-dos) he asks for the unlock first,
-and nothing reaches a tool before it. This needs kevin-server 0.3.1 and the
-chart's `locked-phone` chat entry. With an older server every ask on a
-locked phone waits for the unlock.
+locked, Kevin runs only asks that are safe for anyone holding the phone:
+
+- the weather
+- a timer or an alarm
+- lights, switches, fans, thermostats, TVs and speakers, and vacuums
+- other devices the server's owner names, like a script that starts the
+  dishwasher (`LOCKED_PHONE_ENTITIES` on the errand server)
+- plain chat with no tools, in a chat of its own
+
+For anything else (door locks, garage doors, alarm systems, errands,
+memories, to-dos) he asks for the unlock first, and nothing is done before
+it. The server decides, not the app. Plain wording works best here, like
+"turn off the kitchen lights": an ask that needs the chat model's tools waits
+for the unlock.
+
+This needs kevin-server 0.3.12. From 0.3.1 only the weather and plain chat
+work (with the chart's `locked-phone` chat entry), and with an older server
+every ask on a locked phone waits for the unlock.
 
 ### Certificates
 

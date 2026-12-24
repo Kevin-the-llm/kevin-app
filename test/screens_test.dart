@@ -246,14 +246,13 @@ class FakeApi extends Api {
     return id;
   }
 
-  /// What the weather-only door answers (Api.quickWeather).
-  final weatherAnswers = <String, String>{};
-  final weatherAsked = <String>[];
+  /// What the door for a locked phone answers (Api.quickLocked).
+  final lockedAnswers = <String, QuickAnswer>{};
+  final lockedAsked = <String>[];
   @override
-  Future<QuickAnswer?> quickWeather(String text) async {
-    weatherAsked.add(text);
-    final said = weatherAnswers[text];
-    return said == null ? null : QuickAnswer(said, 'weather');
+  Future<QuickAnswer?> quickLocked(String text) async {
+    lockedAsked.add(text);
+    return lockedAnswers[text];
   }
 
   int busyReads = 0; // how many times the server still says "working"

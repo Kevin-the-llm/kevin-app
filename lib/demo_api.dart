@@ -181,6 +181,9 @@ class DemoApi extends Api {
   Future<QuickAnswer?> quick(String text) async => null;
 
   @override
+  Future<QuickAnswer?> quickLocked(String text) async => null;
+
+  @override
   Future<QuickAnswer?> quickWeather(String text) async => null;
 
   @override
