@@ -76,7 +76,7 @@ every ask on a locked phone waits for the unlock.
 
 ### "Hey Kevin"
 
-In Settings, "Listen for "Hey Kevin"" has three choices:
+The settings page has three choices for when Kevin listens for his name:
 
 - **Off**: Kevin listens only after a tap or a held button. This is how it
   starts.
@@ -92,6 +92,15 @@ wake him too.
 Android allows this only for the chosen assistant: Settings > Apps > Default
 apps > Digital assistant app > Kevin. When Kevin was chosen before this
 version was installed, restart the device once.
+
+### Easy and hard questions
+
+Kevin answers an easy question at once, and thinks first about a hard one,
+like a sum or a plan. The server sorts each question. Kevin always thinks
+about a photo, and when the server cannot sort the question.
+
+This needs kevin-server 0.3.14 and chart 0.8.10. With an older server Kevin
+always thinks.
 
 ### Certificates
 

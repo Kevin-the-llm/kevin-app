@@ -5,8 +5,115 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/music.dart';
 
+/// Which model entry the app picks for an ask, against a small test server.
+void thinkingTests() {
+  group('thinking', () {
+    late HttpServer server;
+    late List<String> specs;
+    late List<Object?> sorted;
+    late String chosen;
+    late String effortAnswer;
+    late int effortStatus;
+
+    String entry(String name, {bool tools = false}) => jsonEncode({
+      'name': name,
+      'preset': {'endpoint': 'e', 'model': 'm'},
+      if (tools) 'mcpServers': ['errands'],
+    });
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      specs = [
+        entry('assistant', tools: true),
+        entry('assistant-quick', tools: true),
+        entry('locked-phone'),
+        entry('locked-phone-quick'),
+      ];
+      sorted = [];
+      chosen = '';
+      effortAnswer = '{"think": false}';
+      effortStatus = 200;
+      server.listen((r) async {
+        r.response.headers.contentType = ContentType.json;
+        final text = await utf8.decoder.bind(r).join();
+        if (r.uri.path == '/api/auth/refresh') {
+          r.response.write('{"token": "t1"}');
+        } else if (r.uri.path == '/api/config') {
+          r.response.write('{"modelSpecs": {"list": [${specs.join(', ')}]}}');
+        } else if (r.uri.path == '/api/effort') {
+          sorted.add((jsonDecode(text) as Map)['text']);
+          r.response.statusCode = effortStatus;
+          r.response.write(effortAnswer);
+        } else {
+          chosen = '${(jsonDecode(text) as Map)['spec']}';
+          r.response.write('{"conversationId": "c1"}');
+        }
+        await r.response.close();
+      });
+    });
+    tearDown(() => server.close(force: true));
+
+    Api api() => Api(
+      'http://localhost:${server.port}',
+      refreshCookie: 'refreshToken=x',
+      errands: 'http://localhost:${server.port}',
+    );
+
+    test('an easy ask goes to the entry that does not think', () async {
+      await api().send('good morning', spoken: true);
+      expect(chosen, 'assistant-quick');
+      // Only the person's own words are sorted, not the hint for speech.
+      expect(sorted, ['good morning']);
+    });
+
+    test('a hard ask goes to the entry that thinks', () async {
+      effortAnswer = '{"think": true}';
+      await api().send('plan my week');
+      expect(chosen, 'assistant');
+    });
+
+    test('Kevin thinks when the check fails', () async {
+      effortStatus = 500;
+      await api().send('good morning');
+      expect(chosen, 'assistant');
+      effortStatus = 200;
+      effortAnswer = '[]';
+      await api().send('good morning');
+      expect(chosen, 'assistant');
+    });
+
+    test('an older server without quick entries is not asked', () async {
+      specs = [entry('assistant', tools: true), entry('locked-phone')];
+      await api().send('good morning');
+      expect(chosen, 'assistant');
+      expect(sorted, isEmpty);
+    });
+
+    test('an ask with a photo always thinks', () async {
+      await api().send(
+        'what is this',
+        files: [
+          {'file_id': 'f1'},
+        ],
+      );
+      expect(chosen, 'assistant');
+      expect(sorted, isEmpty);
+    });
+
+    test('a locked phone uses its own quick entry, never one with '
+        'tools', () async {
+      await api().send('good morning', locked: true);
+      expect(chosen, 'locked-phone-quick');
+      specs[3] = entry('locked-phone-quick', tools: true);
+      await api().send('good morning', locked: true);
+      expect(chosen, 'locked-phone');
+    });
+  });
+}
+
 void main() {
   errandAddressTests();
+  thinkingTests();
   test('a locked-phone entry that lists tools is not used', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));

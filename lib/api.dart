@@ -259,6 +259,10 @@ class Approval {
 /// The name of the server's model entry for a locked phone. It has no tools.
 const lockedSpecName = 'locked-phone';
 
+/// Added to the name of a model entry for its copy that answers without
+/// thinking first ("assistant" and "assistant-quick").
+const quickSpecSuffix = '-quick';
+
 /// The server has no entry for a locked phone (an older setup).
 class NoLockedChat implements Exception {}
 
@@ -408,6 +412,9 @@ class Api {
   String? _token;
   Map<String, dynamic>? _spec;
   Map<String, dynamic>? _locked;
+
+  /// All the model entries, as the server last gave them.
+  List _allSpecs = const [];
 
   /// The errand server. The app starts without one and reads it from the
   /// chat server's list; a test names its own test server.
@@ -627,7 +634,7 @@ class Api {
       list = models(await _call('GET', '/api/config'));
     }
     if (list.isEmpty) throw ApiError(500, 'The server offers no model.');
-    return list;
+    return _allSpecs = list;
   }
 
   /// The one model entry this account may use, as the server defines it.
@@ -653,6 +660,44 @@ class Api {
     }
     throw NoLockedChat();
   }
+
+  /// The entry that answers without thinking, for the same Kevin as [spec].
+  /// Null when the server has none (an older setup).
+  Map<String, dynamic>? _quickSpec(Map<String, dynamic> spec) {
+    for (final other in _allSpecs) {
+      if (other is! Map) continue;
+      if (other['name'] != '${spec['name']}$quickSpecSuffix') continue;
+      // A quick copy with tools must never answer for an entry without them.
+      if (_hasTools(other) && !_hasTools(spec)) return null;
+      return Map<String, dynamic>.from(other);
+    }
+    return null;
+  }
+
+  /// The quick copy of [spec] when the server says that [text] is an easy
+  /// ask, else [spec] itself. Any trouble means that Kevin thinks.
+  Future<Map<String, dynamic>> _specFor(
+    String text,
+    Map<String, dynamic> spec,
+  ) async {
+    final quickSpec = _quickSpec(spec);
+    if (quickSpec == null) return spec;
+    try {
+      final json = await _errand(
+        'POST',
+        '/api/effort',
+        body: {'text': text},
+      ).timeout(effortPatience);
+      if (json is Map && json['think'] == false) return quickSpec;
+    } catch (_) {
+      // Not sorted: he thinks, as before.
+    }
+    return spec;
+  }
+
+  /// How long the easy or hard check may take. The server gives up after 3
+  /// seconds itself, and normally needs far less than one.
+  static const effortPatience = Duration(seconds: 4);
 
   /// True when the server's entry [spec] lists tool servers. A locked-phone
   /// entry that does is a server mistake, and is not used.
@@ -712,8 +757,11 @@ class Api {
     bool locked = false,
     List<Map<String, dynamic>>? files,
   }) async {
+    var spec = locked ? await _lockedSpec() : await _defaultSpec();
+    // The check only sees the words, so an ask about a photo always thinks.
+    final hasFiles = files != null && files.isNotEmpty;
+    if (!hasFiles) spec = await _specFor(text, spec);
     if (spoken) text = '$text\n\n$spokenHint';
-    final spec = locked ? await _lockedSpec() : await _defaultSpec();
     final preset = Map<String, dynamic>.from(spec['preset'] as Map? ?? {});
     final endpoint = '${preset['endpoint']}';
     final body = <String, dynamic>{
@@ -740,7 +788,7 @@ class Api {
       'timezone': DateTime.now().timeZoneName,
       'clientRequestId': _uuid(),
       'generationProtocolVersion': 2,
-      if (files != null && files.isNotEmpty) 'files': files,
+      if (hasFiles) 'files': files,
     }..removeWhere((_, v) => v == null);
     final json = await _call('POST', '/api/agents/chat/$endpoint', body: body);
     final id = json is Map

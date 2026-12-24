@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+
+### Features
+
+* Kevin answers easy questions much faster ([#36](https://github.com/Kevin-the-llm/kevin-app/issues/36)) ([b6c61ab](https://github.com/Kevin-the-llm/kevin-app/commit/b6c61ab39e7d2e08d31a326fb3917124edbf8cc1))
+
 ## [0.5.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
