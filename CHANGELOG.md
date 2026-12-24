@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.3.2...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* Kevin shows the weather and the forecast as a card ([#32](https://github.com/Kevin-the-llm/kevin-app/issues/32)) ([82aa749](https://github.com/Kevin-the-llm/kevin-app/commit/82aa749e380ea2f4b694634bf0127951449a7add))
+
 ## [0.3.2](https://github.com/Kevin-the-llm/kevin-app/compare/v0.3.1...v0.3.2) (2026-12-22)
 
 
