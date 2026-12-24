@@ -635,6 +635,23 @@ void main() {
       },
     );
 
+    test('a saved weather answer still has its card when read back', () async {
+      const form =
+          '{"device":"weather","place":"Ankeny, IA","unit":"F","span":"days",'
+          '"days":[{"at":"2026-12-24","sky":"clear","high":18,"low":13}]}';
+      await api().saveQuick(
+        'c1',
+        parentMessageId: 'm2',
+        ask: 'weather',
+        answer: const QuickAnswer('It is 18°F.', 'weather', form: form),
+      );
+      final saved = Map<String, dynamic>.from(calls[1].$2 as Map);
+      final read = Message.fromJson(saved);
+      expect(read.text, 'It is 18°F.');
+      expect(read.tools, ['weather']);
+      expect(read.weather!.place, 'Ankeny, IA');
+    });
+
     test('a failed save gives null', () async {
       await server.close(force: true);
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

@@ -18,6 +18,7 @@ import 'package:kevin/settings.dart';
 import 'package:kevin/voice.dart';
 
 import 'screens_test.dart' show FakeApi;
+import 'weather_card_test.dart' show hourForm;
 
 /// [ms] of sound that is as loud as [height] (0 = no sound at all).
 Uint8List sound(int ms, [int height = 0]) {
@@ -908,6 +909,24 @@ void main() {
       await t.pump();
       expect(opened, ['org.wikipedia']);
       expect(closed, 1);
+    });
+
+    testWidgets('a quick weather answer shows its card in the panel', (
+      t,
+    ) async {
+      api.quickAnswers['weather today'] = QuickAnswer(
+        "It is 18°F and sunny in Ankeny, IA. Today's high is 18° and the low "
+            'is 13°.',
+        'weather',
+        form: jsonEncode(hourForm()),
+      );
+      api.heardQueue.add('weather today');
+      await open(t);
+      await say(t);
+      expect(t.takeException(), isNull);
+      expect(find.text('Thursday • Ankeny, IA'), findsOneWidget);
+      expect(find.text('12 PM').hitTestable(), findsOneWidget);
+      expect(api.sent, isEmpty);
     });
 
     testWidgets('three cards and the keyboard still fit in the panel', (
