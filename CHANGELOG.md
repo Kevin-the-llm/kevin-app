@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* lights, timers and alarms work without unlocking your phone ([#34](https://github.com/Kevin-the-llm/kevin-app/issues/34)) ([e7efc41](https://github.com/Kevin-the-llm/kevin-app/commit/e7efc4164629461d74e181162ae1b0623a49d7df))
+
 ## [0.4.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.3.2...v0.4.0) (2026-12-24)
 
 
