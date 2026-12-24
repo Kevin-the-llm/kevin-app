@@ -87,6 +87,6 @@ class WakeWordTrigger {
         const val ANSWERS = 5
 
         /* Measured by tool/wake_word/: see its README for the numbers. */
-        const val SURE_ENOUGH = 0.9
+        const val SURE_ENOUGH = 0.95
     }
 }

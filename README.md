@@ -25,6 +25,9 @@ It works with the LibreChat chat server.
   microphone opens Kevin's small panel over the home screen, and he listens.
   The widgets show no data and never use the network themselves.
 
+- **"Hey Kevin".** On the device where Kevin is the digital assistant app, he
+  can listen for his name. See below.
+
 Errands, nudges, muted words and quiet hours are for the server's owners
 (the `owners` list in the chart). Other accounts can chat and talk.
 
@@ -71,6 +74,25 @@ This needs kevin-server 0.3.12. From 0.3.1 only the weather and plain chat
 work (with the chart's `locked-phone` chat entry), and with an older server
 every ask on a locked phone waits for the unlock.
 
+### "Hey Kevin"
+
+In Settings, "Listen for "Hey Kevin"" has three choices:
+
+- **Off**: Kevin listens only after a tap or a held button. This is how it
+  starts.
+- **Charging**: he listens on a charger or a dock. Unplug it to stop him.
+- **Always**: he also listens on battery, which drains it faster.
+
+It works while the device is locked, with the limits above. A small model on
+the device listens for the name (`tool/wake_word/`). No sound is saved, and
+none leaves the device until he hears it. Android shows its microphone sign
+the whole time. The model does not know who speaks, so a guest or the TV can
+wake him too.
+
+Android allows this only for the chosen assistant: Settings > Apps > Default
+apps > Digital assistant app > Kevin. When Kevin was chosen before this
+version was installed, restart the device once.
+
 ### Certificates
 
 The servers need https. A certificate from a public authority, such as
@@ -100,6 +122,9 @@ without a phone:
 ```bash
 SERVER=https://kevin.example.com EMAIL=... PASSWORD=... dart run tool/live_check.dart
 ```
+
+CI does not build the Kotlin code. After a change in `android/`, build it and
+run its tests: `cd android && ./gradlew :app:testDebugUnitTest`.
 
 `tool/screenshots_test.dart` makes pictures of the real screens with a fake
 server.
@@ -146,6 +171,9 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
 - `android/.../KevinWidget.kt`: the two home screen widgets.
+- `android/.../KevinVoiceService.kt`: Kevin as the assistant, and when he
+  listens for "Hey Kevin".
+- `tool/wake_word/`: how the "Hey Kevin" model was made.
 
 ## Kevin, the octopus
 
