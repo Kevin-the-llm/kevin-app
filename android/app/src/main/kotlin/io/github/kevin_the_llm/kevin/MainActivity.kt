@@ -1,8 +1,11 @@
 package io.github.kevin_the_llm.kevin
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /* The Kevin app itself. What it can do on the phone is in KevinActivity.
@@ -11,6 +14,8 @@ import io.flutter.plugin.common.MethodChannel
  * the app keeps it until the home screen asks for it ("takeType"), and
  * tells the home screen ("type") when the app was already open. The home
  * screen then opens a new chat (lib/widget_taps.dart).
+ *
+ * The settings page sets the wake word through it ("wake_word", WakeWord.kt).
  *
  * Setup asks it for the certificate authorities the person added to the
  * phone ("certificates", PhoneCertificates.kt). */
@@ -48,6 +53,8 @@ class MainActivity : KevinActivity() {
                     }
                 }
             }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/wake_word")
+            .setMethodCallHandler { call, result -> wakeWord(call, result) }
         MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/certificates")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -61,6 +68,44 @@ class MainActivity : KevinActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /* The "Hey Kevin" choice on the settings page (lib/wake_word.dart). */
+    private fun wakeWord(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "mode" -> result.success(WakeWord.mode(this))
+            "setMode" -> result.success(WakeWord.setMode(this, call.argument<String>("mode") ?: ""))
+            "isSupported" -> result.success(WakeWord.isSupported(this))
+            "isAssistant" -> result.success(WakeWord.isAssistant(this))
+            "chooseAssistant" -> result.success(openAssistantSettings())
+            "talkStarted" -> {
+                WakeWord.talkStarted(TALK)
+                result.success(null)
+            }
+            "talkEnded" -> {
+                WakeWord.talkEnded(TALK)
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    /* The phone's page to choose the assistant. False when it has none. */
+    private fun openAssistantSettings(): Boolean = try {
+        startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+
+    /* A closed window never says that its talk ended. */
+    override fun onDestroy() {
+        WakeWord.talkEnded(TALK)
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val TALK = "app"
     }
 
     override fun onNewIntent(intent: Intent) {

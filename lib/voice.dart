@@ -31,6 +31,7 @@ import 'music.dart';
 import 'look.dart';
 import 'photo.dart';
 import 'settings.dart';
+import 'wake_word.dart';
 import 'weather_card.dart';
 import 'weather_card_view.dart';
 
@@ -415,6 +416,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _focus.addListener(_boxChanged);
+    unawaited(WakeWord.talkStarted());
     _start();
   }
 
@@ -430,6 +432,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     device.stopListening().catchError((_) {});
     device.stopPlaying().catchError((_) {});
     device.dispose();
+    unawaited(WakeWord.talkEnded());
     super.dispose();
   }
 

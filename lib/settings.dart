@@ -3,7 +3,7 @@
 //
 // The page has, from top to bottom: reading answers out loud, the look,
 // nudges on this phone and the muted words, the camera and the microphone,
-// voices, the account with the
+// "Hey Kevin", voices, the account with the
 // server address and Sign out, and the app version. Each choice is saved on
 // the phone (store.dart). The muted words live on the server.
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +14,7 @@ import 'look.dart';
 import 'nudges.dart';
 import 'store.dart';
 import 'voice.dart';
+import 'wake_word.dart';
 import 'widget_taps.dart';
 
 /// How the app looks: the theme, and how big the text is.
@@ -74,9 +75,8 @@ Widget withTextSize(BuildContext context, Widget? child) {
   if (chosen == 1.0) return page;
   final phone = MediaQuery.textScalerOf(context);
   return MediaQuery(
-    data: MediaQuery.of(
-      context,
-    ).copyWith(textScaler: TimesTextScaler(phone, chosen)),
+    data: MediaQuery.of(context)
+        .copyWith(textScaler: TimesTextScaler(phone, chosen)),
     child: page,
   );
 }
@@ -110,9 +110,8 @@ Future<String?> Function() appVersion = _askPhoneForVersion;
 
 Future<String?> _askPhoneForVersion() async {
   try {
-    return await const MethodChannel(
-      'io.github.kevin_the_llm.kevin/music',
-    ).invokeMethod<String>('version');
+    return await const MethodChannel('io.github.kevin_the_llm.kevin/music')
+        .invokeMethod<String>('version');
   } on PlatformException {
     return null;
   } on MissingPluginException {
@@ -136,7 +135,8 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   bool aloud = false;
   bool nudgesOn = true;
   String? email;
@@ -185,12 +185,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// True while a change of the quiet hours is on its way.
   bool quietBusy = false;
 
+  WakeWordMode wakeWordMode = WakeWordMode.off;
+
+  bool canHearWakeWord = false;
+
+  /// Android runs the wake word only for the phone's chosen assistant.
+  bool isAssistant = false;
+  String? wakeWordTrouble;
+
   /// True while Sign out waits for the server: a second tap does nothing.
   bool signingOut = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadWakeWord();
     _loadPhoneChoices();
     _loadVersion();
     _loadAccount();
@@ -198,6 +208,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadQuiet();
     _loadPlace();
     _loadVoices();
+  }
+
+  /// Back from the phone's settings: Kevin may be the assistant now.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState now) {
+    if (now == AppLifecycleState.resumed) _loadWakeWord();
+  }
+
+  Future<void> _loadWakeWord() async {
+    final supported = await WakeWord.isSupported();
+    final savedMode = await WakeWord.mode();
+    final chosen = await WakeWord.isAssistant();
+    if (!mounted) return;
+    setState(() {
+      canHearWakeWord = supported;
+      wakeWordMode = savedMode;
+      isAssistant = chosen;
+    });
   }
 
   Future<void> _loadQuiet() async {
@@ -469,6 +497,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _speaker?.stopPlaying().catchError((_) {});
     _speaker?.dispose();
     _zip.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -549,6 +578,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _nudgesCard(),
                   if (!ownersOnly) _placeCard(),
                   _partsCard(),
+                  if (canHearWakeWord) _wakeWordCard(),
                   _voiceCard(),
                   _accountCard(),
                   _aboutCard(),
@@ -922,12 +952,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {});
     if (!await Store.setMicOff(!on)) _notSaved();
     await WidgetTaps.setMic(on);
+    // "Hey Kevin" may have been chosen while the microphone was off, so
+    // Android was not asked for it yet. Choosing it again asks.
+    if (on && wakeWordMode != WakeWordMode.off) {
+      await _setWakeWordMode(wakeWordMode);
+    }
   }
 
   Future<void> _setCamera(bool on) async {
     phoneParts.value = PhoneParts(mic: phoneParts.value.mic, camera: on);
     setState(() {});
     if (!await Store.setCameraOff(!on)) _notSaved();
+  }
+
+  /// "Hey Kevin": off, only on a charger or dock, or always.
+  Widget _wakeWordCard() {
+    const modes = [
+      WakeWordMode.off,
+      WakeWordMode.whileCharging,
+      WakeWordMode.always,
+    ];
+    final isOn = wakeWordMode != WakeWordMode.off;
+    return SoftCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _title('Listen for "Hey Kevin"'),
+          Segments(
+            const ['Off', 'Charging', 'Always'],
+            index: modes.indexOf(wakeWordMode),
+            margin: _barSpace,
+            onPick: (i) => _setWakeWordMode(modes[i]),
+          ),
+          Text(_wakeWordExplanation()),
+          if (isOn && !phoneParts.value.mic) ...[
+            const SizedBox(height: 8),
+            const Text('Turn on the microphone above to use it.'),
+          ],
+          if (isOn && !isAssistant) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Kevin is not listening yet. Choose him as the digital '
+              'assistant app. If he is chosen already, restart this device.',
+            ),
+            TextButton(
+              onPressed: _chooseAssistant,
+              child: const Text('Choose the assistant'),
+            ),
+          ],
+          if (wakeWordTrouble != null) Text(wakeWordTrouble!),
+        ],
+      ),
+    );
+  }
+
+  String _wakeWordExplanation() => switch (wakeWordMode) {
+    WakeWordMode.off => 'Kevin listens only after you tap or hold a button.',
+    WakeWordMode.whileCharging =>
+      'Kevin listens on a charger or a dock, also while locked. Unplug to '
+          'stop him. The sound stays on this device until he hears his name.',
+    WakeWordMode.always =>
+      'Kevin always listens, also while locked. This uses more battery. The '
+          'sound stays on this device until he hears his name.',
+  };
+
+  Future<void> _setWakeWordMode(WakeWordMode mode) async {
+    setState(() => wakeWordTrouble = null);
+    if (mode != WakeWordMode.off && !await _mayUseMicrophone()) {
+      _showWakeWordTrouble(
+        'Allow the microphone for Kevin in this device\'s settings first.',
+      );
+      return;
+    }
+    if (!await WakeWord.setMode(mode)) {
+      _showWakeWordTrouble('The app could not save this choice. Try again.');
+      return;
+    }
+    if (mounted) setState(() => wakeWordMode = mode);
+  }
+
+  /// Asks for the microphone when Android has no answer yet. With it off in
+  /// Kevin's own settings the app must not ask, and the card says why.
+  Future<bool> _mayUseMicrophone() async {
+    if (!phoneParts.value.mic) return true;
+    final microphone = _speaker ??= VoiceScreen.device();
+    return microphone.allowed().catchError((_) => false);
+  }
+
+  Future<void> _chooseAssistant() async {
+    if (await WakeWord.chooseAssistant()) return;
+    _showWakeWordTrouble(
+      'Open the settings of this device, and look for "Digital assistant '
+      'app".',
+    );
+  }
+
+  void _showWakeWordTrouble(String words) {
+    if (mounted) setState(() => wakeWordTrouble = words);
   }
 
   /// The choice works until the app closes, but the phone did not keep it.

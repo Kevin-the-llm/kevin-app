@@ -475,6 +475,65 @@ Map<String, String> fakePhoneStorage(WidgetTester t) {
   return saved;
 }
 
+/// Android's side of the "Hey Kevin" setting, for one test.
+class FakeWakeWordPhone {
+  FakeWakeWordPhone(WidgetTester t) {
+    const channel = MethodChannel('io.github.kevin_the_llm.kevin/wake_word');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, _answer);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    // Without an answer here, the microphone switch waits for ever.
+    const widgets = MethodChannel('io.github.kevin_the_llm.kevin/widget');
+    messenger.setMockMethodCallHandler(widgets, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(widgets, null));
+  }
+
+  String mode = 'off';
+  bool isSupported = true;
+  bool isAssistant = true;
+  bool assistantPageOpened = false;
+
+  Future<Object?> _answer(MethodCall call) async {
+    switch (call.method) {
+      case 'mode':
+        return mode;
+      case 'setMode':
+        mode = (call.arguments as Map)['mode'] as String;
+        return true;
+      case 'isSupported':
+        return isSupported;
+      case 'isAssistant':
+        return isAssistant;
+      case 'chooseAssistant':
+        assistantPageOpened = true;
+        return true;
+    }
+    return null;
+  }
+}
+
+/// Opens the settings page, with every card on the screen.
+Future<void> openWakeWordSettings(
+  WidgetTester t, {
+  VoiceDevice? microphone,
+}) async {
+  // Tall, so the whole page is on the screen.
+  t.view.physicalSize = const Size(400, 4000);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final realDevice = VoiceScreen.device;
+  VoiceScreen.device = () => microphone ?? QuietSpeaker();
+  addTearDown(() => VoiceScreen.device = realDevice);
+  await t.pumpWidget(app(SettingsScreen(api: FakeApi(), onSignedOut: () {})));
+  await t.pumpAndSettle();
+}
+
+/// A phone where the person did not allow the microphone.
+class NoMicrophone extends QuietSpeaker {
+  @override
+  Future<bool> allowed() async => false;
+}
+
 /// Plays nothing; writes down what it was given.
 class QuietSpeaker implements VoiceDevice {
   final played = <String>[];
@@ -2285,6 +2344,78 @@ void main() {
     await loadPhoneParts();
     expect(phoneParts.value.mic, isFalse);
     expect(phoneParts.value.camera, isFalse);
+  });
+
+  testWidgets('the settings page saves when to listen for "Hey Kevin"', (
+    t,
+  ) async {
+    fakePhoneStorage(t);
+    final phone = FakeWakeWordPhone(t);
+    await openWakeWordSettings(t);
+    expect(find.textContaining('Kevin listens only after'), findsOneWidget);
+
+    await t.tap(find.text('Charging'));
+    await t.pumpAndSettle();
+    expect(phone.mode, 'charging');
+    expect(find.textContaining('on a charger or a dock'), findsOneWidget);
+
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    expect(phone.mode, 'always');
+
+    await t.tap(find.text('Off'));
+    await t.pumpAndSettle();
+    expect(phone.mode, 'off');
+  });
+
+  testWidgets('"Hey Kevin" asks to make Kevin the assistant first', (t) async {
+    fakePhoneStorage(t);
+    final phone = FakeWakeWordPhone(t)..isAssistant = false;
+    await openWakeWordSettings(t);
+    expect(find.text('Choose the assistant'), findsNothing);
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Choose the assistant'));
+    await t.tap(find.text('Choose the assistant'));
+    await t.pumpAndSettle();
+    expect(phone.assistantPageOpened, isTrue);
+  });
+
+  testWidgets('"Hey Kevin" is not offered before Android 12', (t) async {
+    fakePhoneStorage(t);
+    FakeWakeWordPhone(t).isSupported = false;
+    await openWakeWordSettings(t);
+    expect(find.text('Microphone'), findsOneWidget);
+    expect(find.text('Listen for "Hey Kevin"'), findsNothing);
+  });
+
+  testWidgets('"Hey Kevin" stays off without the microphone permission', (
+    t,
+  ) async {
+    fakePhoneStorage(t);
+    final phone = FakeWakeWordPhone(t);
+    await openWakeWordSettings(t, microphone: NoMicrophone());
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    expect(phone.mode, 'off');
+    expect(find.textContaining('Allow the microphone'), findsOneWidget);
+  });
+
+  testWidgets('turning the microphone on asks for it when "Hey Kevin" is on', (
+    t,
+  ) async {
+    fakePhoneStorage(t);
+    FakeWakeWordPhone(t);
+    addTearDown(() => phoneParts.value = PhoneParts.all);
+    phoneParts.value = const PhoneParts(mic: false, camera: true);
+    await openWakeWordSettings(t, microphone: NoMicrophone());
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Allow the microphone'), findsNothing);
+
+    await t.tap(find.text('Microphone'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Allow the microphone'), findsOneWidget);
   });
 
   testWidgets('the Chats button opens the list of chats', (t) async {
