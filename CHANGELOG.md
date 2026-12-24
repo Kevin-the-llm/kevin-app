@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* say "Hey Kevin" to talk to Kevin hands-free ([#38](https://github.com/Kevin-the-llm/kevin-app/issues/38)) ([aade4c6](https://github.com/Kevin-the-llm/kevin-app/commit/aade4c6deb5beaec84301c501f9d6e2331d68078))
+
 ## [0.6.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.5.0...v0.6.0) (2026-12-24)
 
 
