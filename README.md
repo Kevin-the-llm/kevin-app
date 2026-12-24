@@ -71,6 +71,15 @@ This needs kevin-server 0.3.12. From 0.3.1 only the weather and plain chat
 work (with the chart's `locked-phone` chat entry), and with an older server
 every ask on a locked phone waits for the unlock.
 
+### Easy and hard questions
+
+Kevin answers an easy question at once, and thinks first about a hard one,
+like a sum or a plan. The server sorts each question. Kevin always thinks
+about a photo, and when the server cannot sort the question.
+
+This needs kevin-server 0.3.14 and chart 0.8.10. With an older server Kevin
+always thinks.
+
 ### Certificates
 
 The servers need https. A certificate from a public authority, such as
