@@ -493,6 +493,18 @@ class FakeWakeWordPhone {
   bool isAssistant = true;
   bool assistantPageOpened = false;
 
+  /// What the listener says about the last second. Null: it does not run.
+  Map<String, Object>? report;
+
+  void hears({required double closestMatch, bool hasSound = true}) {
+    report = {
+      'isListening': true,
+      'hasSound': hasSound,
+      'closestMatch': closestMatch,
+      'sureEnough': 0.95,
+    };
+  }
+
   Future<Object?> _answer(MethodCall call) async {
     switch (call.method) {
       case 'mode':
@@ -507,6 +519,8 @@ class FakeWakeWordPhone {
       case 'chooseAssistant':
         assistantPageOpened = true;
         return true;
+      case 'report':
+        return report;
     }
     return null;
   }
@@ -2416,6 +2430,32 @@ void main() {
     await t.tap(find.text('Microphone'));
     await t.pumpAndSettle();
     expect(find.textContaining('Allow the microphone'), findsOneWidget);
+  });
+
+  testWidgets('the "Hey Kevin" card shows how close the last try came', (
+    t,
+  ) async {
+    fakePhoneStorage(t);
+    final phone = FakeWakeWordPhone(t);
+    await openWakeWordSettings(t);
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.text('Kevin is not listening now.'), findsOneWidget);
+
+    phone.hears(closestMatch: 0.62);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    phone.hears(closestMatch: 0.1);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.textContaining('10 seconds: 62%'), findsOneWidget);
+
+    phone.hears(closestMatch: 0, hasSound: false);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.textContaining('hears nothing at all'), findsOneWidget);
   });
 
   testWidgets('the Chats button opens the list of chats', (t) async {

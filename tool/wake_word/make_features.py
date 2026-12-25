@@ -15,12 +15,12 @@ import pyarrow.parquet as parquet
 import soundfile
 
 from features import RATE, features_of
-from mix import in_a_room
+from mix import in_a_room, with_another_microphone, with_another_voice
 
 SAMPLES_PER_ROW = 160
 
 # How many rooms each spoken clip is put in.
-ROOMS_PER_CLIP = {"train": 3, "test": 1}
+ROOMS_PER_CLIP = {"train": 2, "test": 1}
 
 # Words are this much louder than the background, in dB.
 NOISE_RANGE_DB = {"train": (-3, 30), "test": (5, 25)}
@@ -66,6 +66,7 @@ def load_noises(output_directory, split):
     names = {
         "train": ["ami_train_*", "libri_train_*", "fma_0*"],
         "test": ["ami_test_*", "fma_test_*"],
+        "talking": ["libri_train_*"],
     }
     noises = []
     for name in names[split]:
@@ -74,18 +75,30 @@ def load_noises(output_directory, split):
     return noises
 
 
+def training_sound(clip, noises, talking, random):
+    """The clip as another person might say it, in another room."""
+    if random.random() < 0.7:
+        clip = with_another_voice(clip, random)
+    clip = with_another_microphone(clip, random)
+    return in_a_room(clip, noises, random, NOISE_RANGE_DB["train"], talking)
+
+
 def save_speech_features(job):
     """Features of one file of spoken clips, and the row where words end."""
     speech_file, output_directory = job
     split = "train" if "_train_" in speech_file.name else "test"
     noises = load_noises(output_directory, split)
+    talking = load_noises(output_directory, "talking")
     random = np.random.default_rng(list(speech_file.stem.encode()))
     speech = np.load(speech_file)
     clips = np.split(speech["samples"], np.cumsum(speech["lengths"])[:-1])
     features, row_counts, end_rows = [], [], []
     for clip in clips:
         for _ in range(ROOMS_PER_CLIP[split]):
-            sound, end = in_a_room(clip, noises, random, NOISE_RANGE_DB[split])
+            if split == "train":
+                sound, end = training_sound(clip, noises, talking, random)
+            else:
+                sound, end = in_a_room(clip, noises, random, NOISE_RANGE_DB[split])
             rows = features_of(sound).astype(np.float16)
             features.append(rows)
             row_counts.append(len(rows))

@@ -15,6 +15,27 @@ enum WakeWordMode {
   final String savedName;
 }
 
+/// What the wake word heard since the last look at it.
+class WakeWordReport {
+  const WakeWordReport({
+    required this.isListening,
+    required this.hasSound,
+    required this.closestMatch,
+    required this.sureEnough,
+  });
+
+  final bool isListening;
+
+  /// False when Android gives no sound: another app has the microphone.
+  final bool hasSound;
+
+  /// How close it came to "Hey Kevin", from 0 to 1.
+  final double closestMatch;
+
+  /// The match from which Kevin answers.
+  final double sureEnough;
+}
+
 class WakeWord {
   static const _channel = MethodChannel(
     'io.github.kevin_the_llm.kevin/wake_word',
@@ -39,6 +60,18 @@ class WakeWord {
   /// True when Kevin is the assistant and Android runs his listening service.
   static Future<bool> isAssistant() async =>
       await _ask<bool>('isAssistant') ?? false;
+
+  /// Null while Kevin does not listen for his name.
+  static Future<WakeWordReport?> report() async {
+    final report = await _ask<Map<Object?, Object?>>('report');
+    if (report == null) return null;
+    return WakeWordReport(
+      isListening: report['isListening'] == true,
+      hasSound: report['hasSound'] == true,
+      closestMatch: report['closestMatch'] as double? ?? 0,
+      sureEnough: report['sureEnough'] as double? ?? 1,
+    );
+  }
 
   /// Opens the phone's page to choose the assistant. False without one.
   static Future<bool> chooseAssistant() async =>

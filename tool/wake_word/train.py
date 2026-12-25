@@ -15,7 +15,7 @@ from features import BANDS
 from windows import WINDOW_ROWS, Clips, windows_ending_at
 
 BATCH = 256
-FIRST_STEPS = 6000
+FIRST_STEPS = 8000
 HARD_STEPS = 5000
 HARD_ROUNDS = 2
 
@@ -24,15 +24,15 @@ MOST_ROWS_AFTER_WORDS = 25
 
 
 def make_model():
-    """A small network of about 40,000 numbers."""
+    """A small network of about 160,000 numbers."""
     window = keras.Input((WINDOW_ROWS, BANDS))
     x = layers.Rescaling(1 / 26)(window)
-    x = layers.Conv1D(64, 5, strides=2, use_bias=False)(x)
+    x = layers.Conv1D(128, 5, strides=2, use_bias=False)(x)
     x = layers.BatchNormalization()(x)
     x = layers.ReLU()(x)
     for stride in (1, 2, 1, 1):
         y = layers.SeparableConv1D(
-            64, 9, strides=stride, padding="same", use_bias=False
+            128, 9, strides=stride, padding="same", use_bias=False
         )(x)
         y = layers.BatchNormalization()(y)
         if stride == 1:

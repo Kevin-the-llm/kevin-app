@@ -17,16 +17,35 @@ from scipy.signal import resample_poly
 from features import RATE
 
 VOICE_RATE = 22050
-CLIPS_PER_PHRASE_SET = {"train": 8000, "test": 1500}
+CLIPS_PER_PHRASE_SET = {"train": 16000, "test": 1500}
 
 # For each voice file: how many speakers it has, and the first one that is
 # kept for the test. The model never hears a test speaker in training.
 VOICES = {
     "en_US-libritts_r-medium": (904, 800),
     "en_GB-vctk-medium": (109, 80),
+    "en_GB-aru-medium": (12, 10),
+    "en_GB-alba-medium": (1, 1),
+    "en_GB-cori-medium": (1, 1),
+    "en_US-bryce-medium": (1, 1),
+    "en_US-joe-medium": (1, 1),
+    "en_US-john-medium": (1, 1),
+    "en_US-kristin-medium": (1, 1),
+    "en_US-norman-medium": (1, 1),
+    "en_US-sam-medium": (1, 1),
 }
 
-WAKE_WORDS = ["Hey Kevin.", "Hey, Kevin!", "Hey Kevin?", "hey kevin"]
+# The part of the clips from the files with many speakers. The other files
+# share the rest.
+MANY_SPEAKERS = {"en_US-libritts_r-medium": 0.4, "en_GB-vctk-medium": 0.25}
+
+# The voices read "Kevin" as "Kev-in". Many people say "Kev-uhn", or hardly
+# any vowel, so the sounds in [[ ]] ask for that.
+WAKE_WORDS = [
+    "Hey Kevin.", "Hey, Kevin!", "Hey Kevin?", "hey kevin",
+    "Hey [[kˈɛvən.]]", "Hey, [[kˈɛvən!]]", "Hey [[kˈɛvən?]]",
+    "[[heɪ kˈɛvən]]", "Hey [[kˈɛvn.]]", "[[heɪ kˈɛvn]]",
+]
 
 NEAR_MISSES = [
     "Kevin.", "Hey.", "Hey you.", "Hey Devin.", "Hey Calvin.", "Hey Karen.",
@@ -36,12 +55,27 @@ NEAR_MISSES = [
     "Hey kitchen.", "Say it again.", "They gave in.", "Tell Kevin.",
     "Did Kevin call?", "Kevin is here.", "Okay, Kevin.", "Hi, honey.",
     "May seventh.", "The cave in the hill.", "Hey, give it back.",
+    "[[kˈɛvən.]]", "Hey [[dˈɛvən.]]", "Okay, [[kˈɛvən.]]", "Tell [[kˈɛvən.]]",
 ]
+
+
+def pick_voice(random, split):
+    share = random.random()
+    for voice_name, part in MANY_SPEAKERS.items():
+        if share < part:
+            return voice_name
+        share -= part
+    others = []
+    for voice_name, (speaker_count, first_test_speaker) in VOICES.items():
+        has_speaker = split == "train" or first_test_speaker < speaker_count
+        if voice_name not in MANY_SPEAKERS and has_speaker:
+            others.append(voice_name)
+    return str(random.choice(others))
 
 
 def pick_speaker(random, split):
     """A voice file and one of its speakers for this split."""
-    voice_name = random.choice(list(VOICES))
+    voice_name = pick_voice(random, split)
     speaker_count, first_test_speaker = VOICES[voice_name]
     if split == "train":
         return voice_name, int(random.integers(0, first_test_speaker))
@@ -59,7 +93,7 @@ def without_silence(samples):
 def speak(voice, speaker, phrase, random):
     """One clip at 16 kHz, at a random speed and with a random melody."""
     settings = SynthesisConfig(
-        speaker_id=speaker,
+        speaker_id=speaker if voice.config.num_speakers > 1 else None,
         length_scale=float(random.uniform(0.75, 1.45)),
         noise_scale=float(random.uniform(0.3, 0.9)),
         noise_w_scale=float(random.uniform(0.4, 1.0)),
