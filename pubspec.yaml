@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # A new version here, merged to main, makes a release
 # (.github/workflows/release.yml). release-please raises it and the build
 # number after the +: Android installs only a higher one over an older build.
-version: 0.7.0+15
+version: 0.7.1+16
 
 environment:
   sdk: ^3.14.0
