@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/Kevin-the-llm/kevin-app/compare/v0.7.0...v0.7.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* "Hey Kevin" answers many more voices ([#40](https://github.com/Kevin-the-llm/kevin-app/issues/40)) ([8144d0b](https://github.com/Kevin-the-llm/kevin-app/commit/8144d0be8fb7b3f150d320da6696155577893e8d))
+
 ## [0.7.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
