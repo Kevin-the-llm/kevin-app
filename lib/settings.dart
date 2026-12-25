@@ -15,6 +15,7 @@ import 'nudges.dart';
 import 'store.dart';
 import 'voice.dart';
 import 'wake_word.dart';
+import 'wake_word_test_line.dart';
 import 'widget_taps.dart';
 
 /// How the app looks: the theme, and how big the text is.
@@ -999,6 +1000,10 @@ class _SettingsScreenState extends State<SettingsScreen>
               onPressed: _chooseAssistant,
               child: const Text('Choose the assistant'),
             ),
+          ],
+          if (isOn && phoneParts.value.mic && isAssistant) ...[
+            const SizedBox(height: 8),
+            const WakeWordTest(),
           ],
           if (wakeWordTrouble != null) Text(wakeWordTrouble!),
         ],

@@ -80,6 +80,9 @@ class KevinVoiceService : VoiceInteractionService() {
         }
     }
 
+    /* Null while Kevin does not listen for his name. */
+    fun report(): Map<String, Any>? = listener?.report()
+
     private fun stopListening() {
         listener?.stop()
         listener = null

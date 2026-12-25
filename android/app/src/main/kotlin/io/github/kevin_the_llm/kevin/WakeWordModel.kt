@@ -24,6 +24,10 @@ class WakeWordModel(context: Context) : Closeable {
     private val trigger = WakeWordTrigger()
     private var stepsSinceLook = 0
 
+    /* How close the last looks came to "Hey Kevin", from 0 to 1. */
+    var match = 0f
+        private set
+
     /* Starts fresh, after a gap in the sound. */
     fun forget() {
         recent.clear()
@@ -38,6 +42,7 @@ class WakeWordModel(context: Context) : Closeable {
         if (recent.size < steps || stepsSinceLook < LOOK_EVERY) return false
         stepsSinceLook = 0
         val heard = trigger.next(howSure())
+        match = trigger.average
         if (heard) forget()
         return heard
     }
@@ -75,18 +80,22 @@ class WakeWordModel(context: Context) : Closeable {
 class WakeWordTrigger {
     private val answers = ArrayDeque<Float>()
 
+    /* 0 until there are enough answers. */
+    val average: Float
+        get() = if (answers.size == ANSWERS) answers.average().toFloat() else 0f
+
     fun reset() = answers.clear()
 
     fun next(howSure: Float): Boolean {
         answers.addLast(howSure)
         if (answers.size > ANSWERS) answers.removeFirst()
-        return answers.size == ANSWERS && answers.average() >= SURE_ENOUGH
+        return average >= SURE_ENOUGH
     }
 
     companion object {
         const val ANSWERS = 5
 
         /* Measured by tool/wake_word/: see its README for the numbers. */
-        const val SURE_ENOUGH = 0.95
+        const val SURE_ENOUGH = 0.9f
     }
 }

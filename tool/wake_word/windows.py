@@ -9,7 +9,7 @@ WINDOW_ROWS = 130
 # The app looks every 30 ms, and wants this average over 5 looks in a row.
 LOOK_EVERY = 3
 ANSWERS = 5
-SURE_ENOUGH = 0.95
+SURE_ENOUGH = 0.9
 
 
 def windows_ending_at(features, end_rows):

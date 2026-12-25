@@ -17,6 +17,15 @@ class WakeWordListener(context: Context, private val onHeard: () -> Unit) {
     @Volatile
     private var isRunning = false
 
+    @Volatile
+    private var isRecording = false
+
+    @Volatile
+    private var hasSound = false
+
+    @Volatile
+    private var closestMatch = 0f
+
     fun start() {
         isRunning = true
         Thread({ listenUntilStopped() }, "kevin-wake-word").start()
@@ -25,6 +34,19 @@ class WakeWordListener(context: Context, private val onHeard: () -> Unit) {
     /* Returns at once. The thread lets go of the microphone within one read. */
     fun stop() {
         isRunning = false
+    }
+
+    /* What happened since the last call. The settings page shows it, so a
+     * person can see why Kevin does not answer. */
+    fun report(): Map<String, Any> {
+        val report = mapOf(
+            "isListening" to isRecording,
+            "hasSound" to hasSound,
+            "closestMatch" to closestMatch.toDouble(),
+            "sureEnough" to WakeWordTrigger.SURE_ENOUGH.toDouble())
+        hasSound = false
+        closestMatch = 0f
+        return report
     }
 
     private fun listenUntilStopped() {
@@ -47,13 +69,19 @@ class WakeWordListener(context: Context, private val onHeard: () -> Unit) {
         val microphone = openMicrophone()
         try {
             microphone.startRecording()
+            isRecording = microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING
             model.forget()
             val features = SoundFeatures()
             val window = ShortArray(SoundFeatures.WINDOW)
             while (isRunning && readNextStep(microphone, window)) {
-                if (model.hears(features.next(window)) && isRunning) onHeard()
+                val isHeard = model.hears(features.next(window))
+                closestMatch = maxOf(closestMatch, model.match)
+                // Android gives only zeros while another app has the microphone.
+                if (window.any { it != SILENCE }) hasSound = true
+                if (isHeard && isRunning) onHeard()
             }
         } finally {
+            isRecording = false
             microphone.release()
         }
     }
@@ -86,5 +114,6 @@ class WakeWordListener(context: Context, private val onHeard: () -> Unit) {
     private companion object {
         const val TAG = "WakeWordListener"
         const val RETRY_MS = 5000L
+        const val SILENCE: Short = 0
     }
 }

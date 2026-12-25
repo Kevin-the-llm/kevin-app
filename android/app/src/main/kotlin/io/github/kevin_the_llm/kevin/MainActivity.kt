@@ -78,6 +78,7 @@ class MainActivity : KevinActivity() {
             "isSupported" -> result.success(WakeWord.isSupported(this))
             "isAssistant" -> result.success(WakeWord.isAssistant(this))
             "chooseAssistant" -> result.success(openAssistantSettings())
+            "report" -> result.success(WakeWord.service?.report())
             "talkStarted" -> {
                 WakeWord.talkStarted(TALK)
                 result.success(null)
