@@ -4,6 +4,7 @@
 //   questions   "May I read example.com for you?" with Yes and No.
 //               They are asked here and never in the chat, so Kevin cannot
 //               answer his own question.
+//   memories    a fact from other people's words, with Yes and No
 //   news        nudges and things an errand found, from the last day
 //
 // There is no tab bar. Three buttons at the top open the chats, the errands
@@ -16,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
+import 'memory.dart';
 import 'settings.dart';
 import 'stage.dart';
 
@@ -48,6 +50,7 @@ class TodayScreen extends StatefulWidget {
 
 class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<Approval> questions = [];
+  List<SavedMemory> waiting = [];
   List<ActivityItem> news = [];
   int watching = 0;
   bool loaded = false, offline = false;
@@ -114,6 +117,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   Future<void> load() async {
     _loads++;
     unawaited(_loadWeather());
+    unawaited(_loadWaiting());
     try {
       final q = await widget.api.approvals();
       final e = await widget.api.errands();
@@ -145,6 +149,35 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     } catch (_) {
       await _showOffline();
     }
+  }
+
+  /// The memories that wait for a yes. Every account can have them.
+  Future<void> _loadWaiting() async {
+    try {
+      final all = await widget.api.memories();
+      if (!mounted) return;
+      setState(() => waiting = all.where((memory) => memory.waits).toList());
+    } catch (_) {
+      // A server without the inbox has none.
+    }
+  }
+
+  Future<void> _answerMemory(SavedMemory memory, bool keep) async {
+    try {
+      await widget.api.answerMemory(memory.name, keep);
+    } on SignedOut {
+      widget.onSignedOut();
+      return;
+    } on ApiError {
+      // The server answers, so it is not down. Another phone may have said
+      // yes or no already.
+      await _loadWaiting();
+      return;
+    } catch (_) {
+      await _showOffline();
+      return;
+    }
+    if (mounted) setState(() => waiting = [...waiting]..remove(memory));
   }
 
   /// Says what does not answer: only the errand server, or everything.
@@ -206,7 +239,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
 
   String get _summary {
     if (!loaded) return 'One moment...';
-    final n = questions.length + news.length;
+    final n = questions.length + waiting.length + news.length;
     if (n == 0 && offline) return 'I cannot look for news now.';
     if (n == 0) return 'Nothing waits for you.';
     return 'I have $n ${n == 1 ? 'thing' : 'things'} for you.';
@@ -352,6 +385,12 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                                 ),
                               ],
                             ),
+                          ),
+                        for (final memory in waiting)
+                          WaitingMemoryCard(
+                            memory,
+                            onPeach: true,
+                            onAnswer: (keep) => _answerMemory(memory, keep),
                           ),
                         for (final n in news)
                           SoftCard(

@@ -252,10 +252,13 @@ class Errand {
 
 /// Something Kevin says at a set time ("remind me at 5").
 class Reminder {
-  Reminder(this.id, this.at, this.text);
+  Reminder(this.id, this.at, this.text, {this.source});
   final String id;
   final DateTime at;
   final String text;
+
+  /// The app Kevin read it in, like "email". Null when the person asked.
+  final String? source;
 
   /// Null when a part is missing or the time is not a time.
   static Reminder? from(dynamic json) {
@@ -263,8 +266,61 @@ class Reminder {
     final id = json['id'], text = json['text'];
     final at = DateTime.tryParse('${json['at']}');
     if (id is! String || text is! String || at == null) return null;
-    return Reminder(id, at, withoutDirectionMarks(text));
+    final source = json['source'];
+    return Reminder(
+      id,
+      at.toLocal(),
+      withoutDirectionMarks(text),
+      source: source is String ? source : null,
+    );
   }
+}
+
+/// One thing Kevin remembers, or wants to.
+class SavedMemory {
+  SavedMemory(
+    this.name,
+    this.content, {
+    this.source = '',
+    this.waits = false,
+    this.canDelete = true,
+    this.isShared = false,
+  });
+  final String name;
+  final String content;
+
+  /// The app it came from, like "text". Empty for one saved in a chat.
+  final String source;
+
+  /// True until the person says yes: other people wrote it.
+  final bool waits;
+  final bool canDelete;
+
+  /// True for a fact of the whole household.
+  final bool isShared;
+
+  /// Null when a part is missing.
+  static SavedMemory? from(dynamic json) {
+    if (json is! Map) return null;
+    final name = json['name'], content = json['content'];
+    if (name is! String || content is! String) return null;
+    return SavedMemory(
+      name,
+      withoutDirectionMarks(content),
+      source: '${json['source'] ?? ''}',
+      waits: json['state'] == 'waiting',
+      canDelete: json['can_delete'] == true,
+      isShared: json['shared'] == true,
+    );
+  }
+}
+
+/// Something the server kept from Kevin, without its words.
+class HeldItem {
+  HeldItem(this.at, this.source, this.reason);
+  final DateTime? at;
+  final String source;
+  final String reason;
 }
 
 class Approval {
@@ -1204,6 +1260,69 @@ class Api {
       if (reminder != null) found.add(reminder);
     }
     return found;
+  }
+
+  /// Takes back one coming reminder. Every account may (kevin-server 0.3.19).
+  Future<void> undoReminder(String id) =>
+      _errand('DELETE', '/api/reminders/$id');
+
+  /// For each app: may Kevin read what comes in, and remember it? A server
+  /// without the inbox answers with an error.
+  Future<Map<String, bool>> memorySwitches() async =>
+      _switchesFrom(await _errand('GET', '/api/switches'));
+
+  Future<Map<String, bool>> setMemorySwitch(String source, bool on) async =>
+      _switchesFrom(
+        await _errand(
+          'POST',
+          '/api/switches',
+          body: {'source': source, 'on': on},
+        ),
+      );
+
+  Map<String, bool> _switchesFrom(dynamic json) {
+    if (json is! Map) throw ApiError(502, 'The server sent no switches.');
+    final switches = <String, bool>{};
+    json.forEach((source, on) {
+      if (on is bool) switches['$source'] = on;
+    });
+    return switches;
+  }
+
+  /// What Kevin remembers for this person, and what waits for a yes.
+  Future<List<SavedMemory>> memories() async {
+    final json = await _errand('GET', '/api/memories');
+    if (json is! List) throw ApiError(502, 'The server sent no memories.');
+    final found = <SavedMemory>[];
+    for (final item in json) {
+      final memory = SavedMemory.from(item);
+      if (memory != null) found.add(memory);
+    }
+    return found;
+  }
+
+  /// The person's yes or no to a memory that waits.
+  Future<void> answerMemory(String name, bool keep) => _errand(
+    'POST',
+    '/api/memories/${Uri.encodeComponent(name)}',
+    body: {'keep': keep},
+  );
+
+  Future<void> deleteMemory(String name) =>
+      _errand('DELETE', '/api/memories/${Uri.encodeComponent(name)}');
+
+  /// What the server's guard kept from Kevin, newest first.
+  Future<List<HeldItem>> heldItems() async {
+    final json = await _errand('GET', '/api/held');
+    return [
+      for (final item in (json is List ? json : const []))
+        if (item is Map)
+          HeldItem(
+            DateTime.tryParse('${item['at']}')?.toLocal(),
+            '${item['source']}',
+            '${item['reason']}',
+          ),
+    ];
   }
 
   /// This person's own phone topic and its login, for nudges.

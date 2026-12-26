@@ -23,6 +23,8 @@ It works with the LibreChat chat server.
   phone, so it rings with no network too. See below.
 - **Nudges.** Short reminders a few times a day, with muted words and your
   own quiet hours.
+- **Memory.** What Kevin remembers from what you write to him, with a switch on
+  his settings page. See below.
 - **Home screen widgets.** "Ask Kevin", a bar, and "Kevin", a square. The
   microphone opens Kevin's small panel over the home screen, and he listens.
   The widgets show no data and never use the network themselves.
@@ -117,6 +119,18 @@ back for a few minutes or more.
 This needs kevin-server 0.3.17. With an older server a reminder comes as a
 nudge, up to 15 minutes late, and only for the server's owners.
 
+### Memory
+
+"What Kevin remembers", on his settings page, shows what he saved, the
+reminders he set on his own, and what the server kept away from him. A fact in
+somebody else's words waits there and on the home screen for your yes.
+
+The "Kevin's memory" switch is for your chats with him. While it is off, he
+saves something only when you ask for it.
+
+This needs kevin-server 0.3.22 with its `inbox`. Without it the app shows
+nothing about memory.
+
 ### Easy and hard questions
 
 Kevin answers an easy question at once, and thinks first about a hard one,
@@ -203,6 +217,7 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/errands.dart`: the Errands, Approvals and Activity tabs.
 - `lib/nudges.dart`: the check for nudges and reminders in the background.
 - `lib/reminders.dart`: the alarms for reminders.
+- `lib/memory.dart`: what Kevin remembers, and the facts that wait for a yes.
 - `lib/notifications.dart`: how the app shows a notification.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
