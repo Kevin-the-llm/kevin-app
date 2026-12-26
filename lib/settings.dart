@@ -8,10 +8,13 @@
 // the phone (store.dart). The muted words live on the server.
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:kevin_shared_login/kevin_shared_login.dart';
 
 import 'api.dart';
+import 'demo_api.dart';
 import 'look.dart';
 import 'nudges.dart';
+import 'shared_login.dart';
 import 'store.dart';
 import 'voice.dart';
 import 'wake_word.dart';
@@ -557,10 +560,64 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _signOut() async {
     if (signingOut) return;
     setState(() => signingOut = true);
-    await widget.api.logout();
-    // Also when the page closed while the server answered: the home screen
-    // must still stop the nudges of this account.
-    widget.onSignedOut();
+    if (!await _mayLoseOtherChanges()) {
+      if (mounted) setState(() => signingOut = false);
+      return;
+    }
+    isSigningOut = true;
+    try {
+      await widget.api.logout();
+      final stillSignedIn = await _otherApps?.signOutOthers() ?? const [];
+      if (stillSignedIn.isNotEmpty) _tellStillSignedIn();
+      // Also when the page closed while the server answered: the home screen
+      // must still stop the nudges of this account.
+      widget.onSignedOut();
+    } finally {
+      isSigningOut = false;
+    }
+  }
+
+  /// The other Kevin apps on the phone. None for the demo, which has no login.
+  SharedLogin? get _otherApps => widget.api is DemoApi ? null : sharedLogin;
+
+  /// Asks first when signing out loses changes in the other Kevin apps.
+  Future<bool> _mayLoseOtherChanges() async {
+    final waitingCount = await _otherApps?.countOtherWaitingChanges() ?? 0;
+    if (waitingCount == 0) return true;
+    if (!mounted) return false;
+    final changes = waitingCount == 1 ? 'A change' : '$waitingCount changes';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: Text(
+          'This also signs out the other Kevin apps on this phone. $changes '
+          'in them not sent home yet will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    return yes ?? false;
+  }
+
+  void _tellStillSignedIn() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Another Kevin app did not answer. Open it to sign out there too.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -1083,6 +1140,12 @@ class _SettingsScreenState extends State<SettingsScreen>
           'To use another server, sign out. Then change the '
           'server on the sign-in screen.',
         ),
+        if (_otherApps != null) ...[
+          const SizedBox(height: 4),
+          const Text(
+            'Sign out also signs out the other Kevin apps on this phone.',
+          ),
+        ],
         const SizedBox(height: 12),
         OutlinedButton.icon(
           icon: const Icon(Icons.logout),

@@ -39,6 +39,12 @@
             android:authorities="${applicationId}.photo"
             android:exported="false"
             android:grantUriPermissions="true"/>
+        <!-- Shares the login with the other Kevin apps. It answers only apps
+             signed with the same key. -->
+        <provider
+            android:name=".KevinLoginProvider"
+            android:authorities="${applicationId}.login"
+            android:exported="true"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
