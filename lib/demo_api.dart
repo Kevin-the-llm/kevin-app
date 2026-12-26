@@ -269,6 +269,17 @@ class DemoApi extends Api {
   }
 
   @override
+  Future<void> addMemory(String content) async {
+    _memories.add(SavedMemory('m${_memories.length + 1}', content));
+  }
+
+  @override
+  Future<void> changeMemory(String name, String content) async {
+    final index = _memories.indexWhere((memory) => memory.name == name);
+    if (index >= 0) _memories[index] = SavedMemory(name, content);
+  }
+
+  @override
   Future<void> deleteMemory(String name) async {
     _memories.removeWhere((memory) => memory.name == name);
   }

@@ -30,6 +30,7 @@ class TodayScreen extends StatefulWidget {
     required this.onOpenErrands,
     this.onOpenChats,
     this.onOpenDiary,
+    this.onOpenMemories,
     this.onOpenSettings,
     this.onTalk,
     this.visible = true,
@@ -42,6 +43,7 @@ class TodayScreen extends StatefulWidget {
   final FutureOr<void> Function() onAsk, onOpenErrands;
   final FutureOr<void> Function()? onOpenChats,
       onOpenDiary,
+      onOpenMemories,
       onOpenSettings,
       onTalk;
   @override
@@ -51,6 +53,9 @@ class TodayScreen extends StatefulWidget {
 class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<Approval> questions = [];
   List<SavedMemory> waiting = [];
+
+  /// True once the server shows its memories: an older one has none.
+  bool hasMemories = false;
   List<ActivityItem> news = [];
   int watching = 0;
   bool loaded = false, offline = false;
@@ -156,7 +161,10 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     try {
       final all = await widget.api.memories();
       if (!mounted) return;
-      setState(() => waiting = all.where((memory) => memory.waits).toList());
+      setState(() {
+        hasMemories = true;
+        waiting = all.where((memory) => memory.waits).toList();
+      });
     } catch (_) {
       // A server without the inbox has none.
     }
@@ -319,6 +327,14 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                       onTap: () => _go(widget.onOpenDiary),
                     ),
                     const SizedBox(width: 10),
+                    if (hasMemories) ...[
+                      SquareButton(
+                        Icons.psychology_outlined,
+                        tooltip: 'Memories',
+                        onTap: () => _go(widget.onOpenMemories),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     SquareButton(
                       Icons.settings,
                       tooltip: 'Settings',

@@ -283,7 +283,7 @@ class SavedMemory {
     this.content, {
     this.source = '',
     this.waits = false,
-    this.canDelete = true,
+    this.canChange = true,
     this.isShared = false,
   });
   final String name;
@@ -294,7 +294,9 @@ class SavedMemory {
 
   /// True until the person says yes: other people wrote it.
   final bool waits;
-  final bool canDelete;
+
+  /// May this person change and delete it?
+  final bool canChange;
 
   /// True for a fact of the whole household.
   final bool isShared;
@@ -309,7 +311,7 @@ class SavedMemory {
       withoutDirectionMarks(content),
       source: '${json['source'] ?? ''}',
       waits: json['state'] == 'waiting',
-      canDelete: json['can_delete'] == true,
+      canChange: json['can_delete'] == true,
       isShared: json['shared'] == true,
     );
   }
@@ -1306,6 +1308,17 @@ class Api {
     'POST',
     '/api/memories/${Uri.encodeComponent(name)}',
     body: {'keep': keep},
+  );
+
+  /// Saves what the person typed. The server's guard can refuse it, and says
+  /// why (kevin-server 0.3.23).
+  Future<void> addMemory(String content) =>
+      _errand('POST', '/api/memories', body: {'content': content});
+
+  Future<void> changeMemory(String name, String content) => _errand(
+    'PUT',
+    '/api/memories/${Uri.encodeComponent(name)}',
+    body: {'content': content},
   );
 
   Future<void> deleteMemory(String name) =>

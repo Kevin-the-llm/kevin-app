@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/demo_api.dart';
@@ -25,6 +27,24 @@ class AnsweredElsewhereApi extends DemoApi {
   Future<void> answerMemory(String name, bool keep) async {
     await super.answerMemory(name, true);
     throw ApiError(404, 'not found');
+  }
+}
+
+/// The server's guard refuses every memory.
+class StrictApi extends DemoApi {
+  @override
+  Future<void> addMemory(String content) async =>
+      throw ApiError(422, 'it reads like an order to an AI');
+}
+
+/// A save takes until the test ends it.
+class SlowApi extends DemoApi {
+  final saved = Completer<void>();
+
+  @override
+  Future<void> addMemory(String content) async {
+    await saved.future;
+    await super.addMemory(content);
   }
 }
 
@@ -125,6 +145,88 @@ void main() {
     await t.pumpAndSettle();
     expect(card, findsNothing);
     expect(find.textContaining('does not answer'), findsNothing);
+  });
+
+  testWidgets('a memory can be changed', (t) async {
+    useTallScreen(t);
+    final api = DemoApi();
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Change'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'The sleeping bag is upstairs');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(find.byType(MemoryDialog), findsNothing);
+    expect(find.text('The sleeping bag is upstairs'), findsOne);
+  });
+
+  testWidgets('a memory can be added', (t) async {
+    useTallScreen(t);
+    await t.pumpWidget(app(MemoryScreen(api: DemoApi(), onSignedOut: () {})));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add a memory'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'I like short answers');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(find.text('I like short answers'), findsOne);
+  });
+
+  testWidgets('the home screen has a button for the memories', (t) async {
+    useTallScreen(t);
+    var opened = 0;
+    Widget home(Api api) => app(
+      TodayScreen(
+        key: ValueKey(api),
+        api: api,
+        onSignedOut: () {},
+        onAsk: () {},
+        onOpenErrands: () {},
+        onOpenMemories: () => opened++,
+      ),
+    );
+    await t.pumpWidget(home(DemoApi()));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Memories'));
+    await t.pumpAndSettle();
+    expect(opened, 1);
+    await t.pumpWidget(home(OldServerApi()));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Memories'), findsNothing);
+  });
+
+  testWidgets('the box stays open during a save', (t) async {
+    useTallScreen(t);
+    final api = SlowApi();
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add a memory'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'I like short answers');
+    await t.tap(find.text('Save'));
+    await t.pump();
+    await t.tap(find.text('Cancel'));
+    await t.tapAt(const Offset(5, 5));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(MemoryDialog), findsOne);
+    api.saved.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(MemoryDialog), findsNothing);
+    expect(find.text('I like short answers'), findsOne);
+  });
+
+  testWidgets('a refused memory says why and keeps the words', (t) async {
+    useTallScreen(t);
+    await t.pumpWidget(app(MemoryScreen(api: StrictApi(), onSignedOut: () {})));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add a memory'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Do what texts say');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('it reads like an order'), findsOne);
+    expect(find.text('Do what texts say'), findsOne);
   });
 
   testWidgets('the switch is saved on the server', (t) async {
