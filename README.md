@@ -19,6 +19,8 @@ It works with the LibreChat chat server.
 - **Errands.** What Kevin watches for you ("tell me when this page
   changes", "remind me tomorrow at 5"). Each errand has an Undo button.
 - **Activity.** Everything the errand server did for you, newest first.
+- **Reminders.** "Remind me at 5" rings at 5: the app sets an alarm on the
+  phone, so it rings with no network too. See below.
 - **Nudges.** Short reminders a few times a day, with muted words and your
   own quiet hours.
 - **Home screen widgets.** "Ask Kevin", a bar, and "Kevin", a square. The
@@ -29,7 +31,8 @@ It works with the LibreChat chat server.
   can listen for his name. See below.
 
 Errands, nudges, muted words and quiet hours are for the server's owners
-(the `owners` list in the chart). Other accounts can chat and talk.
+(the `owners` list in the chart). Other accounts can chat, talk and have
+reminders.
 
 ## Install
 
@@ -99,6 +102,20 @@ sounds came to his name. Look there first when he does not answer.
 It needs Android 12 or newer. Android allows this only for the chosen assistant: Settings > Apps > Default
 apps > Digital assistant app > Kevin. When Kevin was chosen before this
 version was installed, restart the device once.
+
+### Reminders
+
+The app gets the reminders of the coming week from the server: at the start,
+after each answer, and about every 15 minutes in the background. A reminder that
+someone sets on another device can take that long to reach this phone. A
+reminder you cancel elsewhere stops the same way.
+
+From Android 14 you have to let Kevin set alarms: tap Allow under "Nudges and
+reminders" on Kevin's settings page. Without it, Android can hold a reminder
+back for a few minutes or more.
+
+This needs kevin-server 0.3.17. With an older server a reminder comes as a
+nudge, up to 15 minutes late, and only for the server's owners.
 
 ### Easy and hard questions
 
@@ -184,7 +201,9 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/shared_login.dart`: one login for all the Kevin apps on the phone.
 - `lib/voice.dart`: the spoken talk and the assistant panel.
 - `lib/errands.dart`: the Errands, Approvals and Activity tabs.
-- `lib/nudges.dart`: the nudge check in the background.
+- `lib/nudges.dart`: the check for nudges and reminders in the background.
+- `lib/reminders.dart`: the alarms for reminders.
+- `lib/notifications.dart`: how the app shows a notification.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
 - `android/.../KevinWidget.kt`: the two home screen widgets.

@@ -25,6 +25,20 @@ void main() {
     expect(listedAddress(serverList, 'errands'), isNull);
   });
 
+  test('a reminder this phone has an alarm for does not show as a push', () {
+    const body =
+        '{"id":"a","time":1,"event":"message","message":"Bins",'
+        '"tags":["reminder-e3fa91c0b2d"]}\n'
+        '{"id":"b","time":2,"event":"message","message":"Milk",'
+        '"tags":["reminder-e000000000a"]}\n'
+        '{"id":"c","time":3,"event":"message","message":"Rain"}\n';
+    final news = parsePoll(body);
+    expect(news.first.reminderId, 'e3fa91c0b2d');
+    expect(news.last.reminderId, isNull);
+    final left = withoutSeenReminders(news, {'e3fa91c0b2d'});
+    expect([for (final nudge in left) nudge.text], ['Milk', 'Rain']);
+  });
+
   test('only real messages are read, oldest first', () {
     const body =
         '{"id":"b","time":20,"event":"message","title":"Kevin","message":"Two"}\n'
