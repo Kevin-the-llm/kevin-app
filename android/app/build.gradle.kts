@@ -62,7 +62,7 @@ tasks.register("checkLockedLibraries") {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Runs the "Hey Kevin" model on the phone (WakeWordModel.kt).
-    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("com.google.ai.edge.litert:litert:2.5.0")
     testImplementation("junit:junit:4.13.2")
     constraints {
         // A plugin brings Guava 33.5.0, which has a High advisory
