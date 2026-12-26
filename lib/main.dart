@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:kevin_shared_login/kevin_shared_login.dart';
 
 import 'api.dart';
 import 'app_card_view.dart';
@@ -32,6 +33,7 @@ import 'nudges.dart';
 import 'picture.dart';
 import 'report.dart';
 import 'settings.dart';
+import 'shared_login.dart';
 import 'store.dart';
 import 'today.dart';
 import 'video.dart';
@@ -45,6 +47,7 @@ Future<void> main() async {
   await loadHomeCa();
   await loadLooks();
   await loadPhoneParts();
+  sharedLogin = SharedLogin();
   // The home screen widgets follow the app, also after a storage error.
   await WidgetTaps.setMic(phoneParts.value.mic);
   // The phone's assistant button opens the app at "/assist": only the small
@@ -72,18 +75,10 @@ class _AssistAppState extends State<AssistApp> {
   }
 
   Future<void> _load() async {
-    final server = await Store.server();
-    final cookie = await Store.cookie();
+    final saved = await savedApi();
     if (!mounted) return;
     setState(() {
-      api = server == null || cookie == null
-          ? null
-          : Api(
-              server,
-              refreshCookie: cookie,
-              onRefreshCookie: Store.setCookie,
-              savedCookie: Store.cookie,
-            );
+      if (saved != null && saved.hasLogin) api = saved;
       loading = false;
     });
   }
@@ -223,27 +218,104 @@ class _GateState extends State<Gate> {
   Api? api;
   bool loading = true;
 
+  /// True while the person can see the app.
+  bool _isVisible = false;
+
+  /// True while the other Kevin apps are asked for a login.
+  bool _isLooking = false;
+
+  /// True from the start until the other apps answered for the first time. The
+  /// setup screen would only flash by.
+  bool _isFirstLook = sharedLogin != null;
+
+  /// What the setup and sign-in screens say about the other Kevin apps.
+  String? _notice;
+
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: _changeVisibility);
     _load();
   }
 
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final server = await Store.server();
-    final cookie = await Store.cookie();
+    final saved = await savedApi();
+    if (!mounted) return;
     setState(() {
-      api = server == null ? null : _api(server, cookie);
+      api = saved;
       loading = false;
+    });
+    final lender = KevinLender().answering(signOut: _signOutForOtherApp);
+    unawaited(sharedLogin?.startLending(lender));
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null) _changeVisibility(state);
+    _lookForLogin();
+  }
+
+  void _changeVisibility(AppLifecycleState state) {
+    final wasVisible = _isVisible;
+    _isVisible =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    if (_isVisible && !wasVisible) _lookForLogin();
+  }
+
+  /// True in the demo too: it must not turn into somebody's real chats.
+  bool get _hasLogin => api?.hasLogin ?? false;
+
+  /// Opens Kevin with the login of another Kevin app, if there is one. Only
+  /// while the person looks at the app: after a sign-out of all the apps, one
+  /// in the background must not find a login that is about to end.
+  Future<void> _lookForLogin() async {
+    final otherApps = sharedLogin;
+    if (otherApps == null || loading || _hasLogin) return;
+    if (!_isVisible || isSigningOut || _isLooking) return;
+    _isLooking = true;
+    var result = BorrowResult.nothing;
+    try {
+      result = await borrowLogin(otherApps);
+    } on PlatformException {
+      // The phone's storage did not answer: the person can still sign in.
+    } finally {
+      _isLooking = false;
+    }
+    final saved = result == BorrowResult.borrowed ? await savedApi() : null;
+    if (!mounted) return;
+    setState(() {
+      _isFirstLook = false;
+      _notice = result == BorrowResult.notHome ? _notHomeNotice : null;
+      // The person may have signed in, or opened the demo, meanwhile.
+      if (saved != null && !_hasLogin) api = saved;
     });
   }
 
-  Api _api(String server, String? cookie) => Api(
-    server,
-    refreshCookie: cookie,
-    onRefreshCookie: Store.setCookie,
-    savedCookie: Store.cookie,
-  );
+  static const _notHomeNotice =
+      "You are signed in to another Kevin app, but Kevin can't be reached. "
+      'Are you at home or on the VPN?';
+
+  /// Another Kevin app signs out all of them.
+  Future<void> _signOutForOtherApp() async {
+    final signedInApi = api;
+    if (signedInApi == null || !signedInApi.hasLogin) return;
+    if (signedInApi is DemoApi) return;
+    isSigningOut = true;
+    try {
+      await signedInApi.logout();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _signedOut();
+    } finally {
+      isSigningOut = false;
+    }
+  }
 
   Api? _listening;
 
@@ -257,6 +329,8 @@ class _GateState extends State<Gate> {
       // Signing out of the demo goes back to the server address.
       if (api is DemoApi) api = null;
     });
+    // The login ran out. Another Kevin app may have a newer one.
+    _lookForLogin();
   }
 
   /// Opens Kevin with made-up data. Nothing is saved, so the next start
@@ -267,7 +341,7 @@ class _GateState extends State<Gate> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
+    if (loading || (_isFirstLook && !_hasLogin)) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final a = api;
@@ -275,9 +349,10 @@ class _GateState extends State<Gate> {
       return SetupScreen(
         onDone: (server) async {
           await Store.setServer(server);
-          setState(() => api = _api(server, null));
+          setState(() => api = apiWithStore(server));
         },
         onDemo: _startDemo,
+        notice: _notice,
       );
     }
     if (!a.hasLogin) {
@@ -285,6 +360,7 @@ class _GateState extends State<Gate> {
         api: a,
         onDone: () => setState(() {}),
         onChangeServer: () => setState(() => api = null),
+        notice: _notice,
       );
     }
     if (!identical(_listening, a)) {
@@ -298,11 +374,19 @@ class _GateState extends State<Gate> {
 // --- Setup -------------------------------------------------------------------
 
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key, required this.onDone, required this.onDemo});
+  const SetupScreen({
+    super.key,
+    required this.onDone,
+    required this.onDemo,
+    this.notice,
+  });
   final Future<void> Function(String server) onDone;
 
   /// Opens the demo, for people with no Kevin server yet.
   final VoidCallback onDemo;
+
+  /// What to say about the other Kevin apps on the phone.
+  final String? notice;
   @override
   State<SetupScreen> createState() => _SetupState();
 }
@@ -381,6 +465,10 @@ class _SetupState extends State<SetupScreen> {
         children: [
           const Center(child: KevinAvatar(size: 140, move: KevinMove.wave)),
           const SizedBox(height: 8),
+          if (widget.notice != null) ...[
+            Text(widget.notice!),
+            const SizedBox(height: 16),
+          ],
           const Text(
             'Server address',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -422,10 +510,14 @@ class LoginScreen extends StatefulWidget {
     required this.api,
     required this.onDone,
     required this.onChangeServer,
+    this.notice,
   });
   final Api api;
   final VoidCallback onDone;
   final VoidCallback onChangeServer;
+
+  /// What to say about the other Kevin apps on the phone.
+  final String? notice;
   @override
   State<LoginScreen> createState() => _LoginState();
 }
@@ -469,6 +561,10 @@ class _LoginState extends State<LoginScreen> {
           children: [
             const Center(child: KevinAvatar(size: 120)),
             const SizedBox(height: 12),
+            if (widget.notice != null) ...[
+              Text(widget.notice!),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,

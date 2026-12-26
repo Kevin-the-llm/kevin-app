@@ -3,6 +3,7 @@
 // a key in Android's Keystore, so no part of it relies on RSA.
 // The password is never stored; only the server's own refresh cookie is.
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:secure_box/secure_box.dart';
@@ -14,6 +15,7 @@ class Store {
   static const _oldStorage = FlutterSecureStorage();
   static const _moved = 'moved-to-secure-box';
   static const _server = 'server', _cookie = 'refresh';
+  static const _loginId = 'login-id', _borrowedId = 'borrowed-login-id';
   static const _push = 'push', _seen = 'push-seen', _aloud = 'aloud';
   static const _ntfy = 'ntfy';
   static const _homeCa = 'home-ca';
@@ -24,8 +26,32 @@ class Store {
   static Future<String?> server() => _s.read(key: _server);
   static Future<void> setServer(String v) => _s.write(key: _server, value: v);
   static Future<String?> cookie() => _s.read(key: _cookie);
-  static Future<void> setCookie(String? v) =>
-      v == null ? _s.delete(key: _cookie) : _s.write(key: _cookie, value: v);
+  static Future<void> setCookie(String? v) async {
+    if (v != null) return _s.write(key: _cookie, value: v);
+    await _s.delete(key: _cookie);
+    await _s.delete(key: _loginId);
+  }
+
+  /// A random name for this sign-in. The Kevin apps that borrow it see from a
+  /// new one that somebody signed in again.
+  static Future<String> loginId() => alone(() async {
+    final keptId = await _s.read(key: _loginId);
+    if (keptId != null) return keptId;
+    final random = Random.secure();
+    final bytes = [for (var i = 0; i < 16; i++) random.nextInt(256)];
+    final newId = base64Url.encode(bytes);
+    await _s.write(key: _loginId, value: newId);
+    return newId;
+  });
+
+  /// The [loginId] of the other Kevin app whose login this app uses.
+  static Future<String?> borrowedLoginId() => _s.read(key: _borrowedId);
+  static Future<void> setBorrowedLoginId(String? v) => v == null
+      ? _s.delete(key: _borrowedId)
+      : _s.write(key: _borrowedId, value: v);
+
+  /// Runs [work] while no other part of the app does (SecureBox.alone).
+  static Future<T> alone<T>(Future<T> Function() work) => _s.alone(work);
 
   /// The ntfy server the chat server listed at the last start (nudges.dart).
   static Future<String?> ntfy() => _s.read(key: _ntfy);

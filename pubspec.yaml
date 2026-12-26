@@ -40,6 +40,12 @@ dependencies:
   # The app's own storage: AES-256 only, no RSA (packages/secure_box).
   secure_box:
     path: packages/secure_box
+  # One sign-in for all the Kevin apps on a phone.
+  kevin_shared_login:
+    git:
+      url: https://github.com/kevin-the-llm/kevin-shared-login
+      path: plugin
+      ref: ca043b4f12652407fbbdf0d0442b2cc7f04184fd
   flutter_markdown_plus: ^1.0.3
   # Save a picture to the phone's gallery, and open the share sheet.
   gal: ^3.0.1

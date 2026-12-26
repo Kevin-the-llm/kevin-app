@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'app_card.dart';
+import 'borrowed_login.dart';
 import 'music.dart';
 import 'photo.dart';
 import 'weather_card.dart';
@@ -397,19 +398,35 @@ class Api {
     this.refreshCookie,
     this.onRefreshCookie,
     this.savedCookie,
+    this.runAlone,
+    this.borrowedLogin,
     String? errands,
   }) : base = base.replaceAll(RegExp(r'/+$'), ''),
        _errandsBase = errands;
 
   final String base;
   String? refreshCookie;
-  final void Function(String?)? onRefreshCookie;
+  final FutureOr<void> Function(String?)? onRefreshCookie;
 
   /// Reads the renewal key that is saved on the phone. The app and the
   /// assistant panel run side by side, and each renewal replaces the key: so
   /// before a renewal, each takes the newest key the other one may have saved.
   final Future<String?> Function()? savedCookie;
+
+  /// Runs a renewal while no other part of the app does. Two at the same time
+  /// would use the same key, and the server takes each key only once.
+  final Future<void> Function(Future<void> Function() renewal)? runAlone;
+
+  /// The login of another Kevin app, when this app has none of its own.
+  BorrowedLogin? borrowedLogin;
+
+  /// The lender's renewal key. The server's pictures need it. Never renew with
+  /// it: that would sign out the lender.
+  String? _pictureKey;
   String? _token;
+
+  /// When [_token] came. It lasts 15 minutes by default.
+  DateTime _tokenTime = DateTime.fromMillisecondsSinceEpoch(0);
   Map<String, dynamic>? _spec;
   Map<String, dynamic>? _locked;
 
@@ -421,7 +438,7 @@ class Api {
   String? _errandsBase;
   final _http = HttpClient()..connectionTimeout = const Duration(seconds: 10);
 
-  bool get hasLogin => refreshCookie != null;
+  bool get hasLogin => refreshCookie != null || borrowedLogin != null;
 
   Future<(int, dynamic, List<Cookie>)> _raw(
     String method,
@@ -447,7 +464,9 @@ class Api {
       req.add(bytes);
     }
     final res = await req.close().timeout(const Duration(seconds: 60));
-    final text = await utf8.decodeStream(res);
+    final text = await utf8
+        .decodeStream(res)
+        .timeout(const Duration(seconds: 60));
     dynamic json;
     try {
       json = jsonDecode(text);
@@ -477,11 +496,16 @@ class Api {
     }
   }
 
-  void _keepRefresh(List<Cookie> cookies) {
+  void _keepToken(String token) {
+    _token = token;
+    _tokenTime = DateTime.now();
+  }
+
+  Future<void> _keepRefresh(List<Cookie> cookies) async {
     for (final c in cookies) {
       if (c.name == 'refreshToken' && c.value.isNotEmpty) {
         refreshCookie = 'refreshToken=${c.value}';
-        onRefreshCookie?.call(refreshCookie);
+        await onRefreshCookie?.call(refreshCookie);
       }
     }
   }
@@ -505,8 +529,21 @@ class Api {
     if (status != 200 || json is! Map || json['token'] is! String) {
       throw ApiError(status, 'Wrong email or password.');
     }
-    _token = json['token'] as String;
-    _keepRefresh(cookies);
+    _keepToken(json['token'] as String);
+    await _keepRefresh(cookies);
+  }
+
+  /// A token for another Kevin app. [refusedToken] is one that it got earlier
+  /// and that a server refused. This app's token can have expired since then
+  /// too, so only a new one is kept.
+  Future<String> tokenToLend(String? refusedToken) async {
+    if (refusedToken != null) {
+      final age = DateTime.now().difference(_tokenTime);
+      final isOld = age > const Duration(minutes: 1);
+      if (_token == refusedToken || isOld) _token = null;
+    }
+    if (_token == null) await _refresh();
+    return _token!;
   }
 
   /// A renewal that is on its way. Calls that need a login at the same
@@ -525,8 +562,33 @@ class Api {
     }
   }
 
-  Future<void> _renew() async {
-    refreshCookie = await _saved() ?? refreshCookie;
+  Future<void> _renew() {
+    final borrowed = borrowedLogin;
+    if (borrowed != null) return _renewBorrowed(borrowed);
+    final alone = runAlone;
+    return alone == null ? _renewOwn() : alone(_renewOwn);
+  }
+
+  Future<void> _renewBorrowed(BorrowedLogin borrowed) async {
+    try {
+      final lent = await borrowed.renew(_token);
+      _keepToken(lent.accessToken);
+      _pictureKey = lent.pictureKey;
+    } on SignedOut {
+      _forgetBorrowed();
+      rethrow;
+    }
+  }
+
+  void _forgetBorrowed() {
+    borrowedLogin = null;
+    _pictureKey = null;
+    _token = null;
+  }
+
+  Future<void> _renewOwn() async {
+    var savedBefore = await _saved();
+    refreshCookie = savedBefore ?? refreshCookie;
     if (refreshCookie == null) throw SignedOut();
     var (status, json, cookies) = await _raw(
       'POST',
@@ -539,6 +601,7 @@ class Api {
       final newer = await _saved();
       if (newer != null && newer != refreshCookie) {
         refreshCookie = newer;
+        savedBefore = newer;
         (status, json, cookies) = await _raw(
           'POST',
           '/api/auth/refresh',
@@ -547,30 +610,57 @@ class Api {
         );
       }
     }
+    // The person signed out meanwhile. Saving the new key would undo that.
+    if (await _saved() != savedBefore) {
+      refreshCookie = null;
+      throw SignedOut();
+    }
     if (status == 200 && json is Map && json['token'] is String) {
-      _token = json['token'] as String;
-      _keepRefresh(cookies);
+      _keepToken(json['token'] as String);
+      await _keepRefresh(cookies);
       return;
     }
     // Only a clear "no" ends the login. A server that is starting up or busy
     // (502, 503) is not a reason to sign the person out.
     if (status == 200 || status == 401 || status == 403) {
       refreshCookie = null;
-      onRefreshCookie?.call(null);
+      await onRefreshCookie?.call(null);
       throw SignedOut();
     }
     throw ApiError(status, 'The server is busy. Try again in a minute.');
   }
 
+  /// Another Kevin app that signs out this one waits 20 seconds at most.
+  static const _longestGoodbye = Duration(seconds: 10);
+
+  /// Signs out this app. The lender ends a borrowed login at the server.
   Future<void> logout() async {
+    final borrowed = borrowedLogin;
+    if (borrowed != null) {
+      _forgetBorrowed();
+      return borrowed.forget();
+    }
     try {
-      await _raw('POST', '/api/auth/logout', cookie: refreshCookie);
+      await _logoutAtServer().timeout(_longestGoodbye);
     } catch (_) {
       // Signing out must work with no network too.
     }
     _token = null;
     refreshCookie = null;
-    onRefreshCookie?.call(null);
+    await onRefreshCookie?.call(null);
+  }
+
+  /// The server ends the login only for a token that still works.
+  Future<void> _logoutAtServer() async {
+    if (_token == null) await _refresh();
+    final (status, _, _) = await _raw(
+      'POST',
+      '/api/auth/logout',
+      cookie: refreshCookie,
+    );
+    if (status != 401) return;
+    await _refresh();
+    await _raw('POST', '/api/auth/logout', cookie: refreshCookie);
   }
 
   /// One call with the login kept fresh: a missing or expired token is renewed
@@ -1287,7 +1377,11 @@ class Api {
   /// Headers a picture request needs.
   Map<String, String> get pictureHeaders {
     final h = {HttpHeaders.userAgentHeader: _userAgent};
-    final token = _token, cookie = refreshCookie;
+    final token = _token;
+    var cookie = refreshCookie;
+    if (cookie == null && _pictureKey != null) {
+      cookie = 'refreshToken=$_pictureKey';
+    }
     if (token != null) h[HttpHeaders.authorizationHeader] = 'Bearer $token';
     if (cookie != null) h[HttpHeaders.cookieHeader] = cookie;
     return h;

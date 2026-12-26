@@ -40,6 +40,10 @@ like Obtainium. Then:
 1. Type the address of your Kevin chat, for example `https://kevin.example.com`.
 2. Sign in with your chat account's email and password.
 
+When another Kevin app on the phone is already signed in, such as Kevin Email
+or Kevin Calendar, Kevin opens signed in and skips both steps. Signing out signs
+out all of them ([kevin-shared-login](https://github.com/kevin-the-llm/kevin-shared-login)).
+
 **No server yet?** Tap **Try the demo** on the server address screen. It
 opens Kevin with made-up chats, errands and settings, needs no server and
 sends nothing. Google Play's reviewers use it too. Sign out in Settings to
@@ -177,6 +181,7 @@ To ship your own build under your own name, change `applicationId` in
 
 - `lib/api.dart`: all talk with the two servers.
 - `lib/main.dart`: setup, sign-in, chat list, chat.
+- `lib/shared_login.dart`: one login for all the Kevin apps on the phone.
 - `lib/voice.dart`: the spoken talk and the assistant panel.
 - `lib/errands.dart`: the Errands, Approvals and Activity tabs.
 - `lib/nudges.dart`: the nudge check in the background.
