@@ -10,6 +10,8 @@ import 'package:kevin/settings.dart';
 import 'package:kevin/today.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'store_upgrade_test.dart' show useSecureBox;
+
 /// A server from before the inbox.
 class OldServerApi extends DemoApi {
   @override
@@ -28,6 +30,24 @@ class AnsweredElsewhereApi extends DemoApi {
     await super.answerMemory(name, true);
     throw ApiError(404, 'not found');
   }
+}
+
+/// A reminder that just rang. The server goes on listing it.
+class RangApi extends DemoApi {
+  final notUseful = <String>[];
+
+  @override
+  Future<List<Reminder>> reminders() async => [
+    Reminder(
+      'r9',
+      DateTime.now().subtract(const Duration(hours: 1)),
+      'Did you buy a gift?',
+      source: 'text',
+    ),
+  ];
+
+  @override
+  Future<void> reminderNotUseful(String id) async => notUseful.add(id);
 }
 
 /// The server's guard refuses every memory.
@@ -59,7 +79,10 @@ void useTallScreen(WidgetTester t) {
 }
 
 void main() {
-  setUp(() => KevinAvatar.live = false);
+  setUp(() {
+    KevinAvatar.live = false;
+    useSecureBox();
+  });
 
   testWidgets('a waiting fact is saved after a yes', (t) async {
     useTallScreen(t);
@@ -87,6 +110,24 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('tent'), findsNothing);
     expect(await api.reminders(), isEmpty);
+  });
+
+  testWidgets('one that rang can be marked as not useful', (t) async {
+    useTallScreen(t);
+    final api = RangApi();
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    await t.tap(find.text('Not useful'));
+    await t.pumpAndSettle();
+    expect(api.notUseful, ['r9']);
+    expect(find.text('Did you buy a gift?'), findsNothing);
+    // Also when the page opens again.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('Saved'), findsOne);
+    expect(find.text('Did you buy a gift?'), findsNothing);
   });
 
   testWidgets('forgetting asks first', (t) async {

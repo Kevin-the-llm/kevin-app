@@ -22,6 +22,7 @@ class Store {
   static const _look = 'look', _textSize = 'text-size';
   static const _nudgesOff = 'nudges-off';
   static const _reminders = 'reminders-seen';
+  static const _notUseful = 'reminders-not-useful';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
 
   static Future<String?> server() => _s.read(key: _server);
@@ -250,6 +251,16 @@ class Store {
     seen.forEach((id, at) => times[id] = at.toUtc().toIso8601String());
     await _s.write(key: _reminders, value: jsonEncode(times));
   }
+
+  /// The reminders this person marked as not useful, while the server still
+  /// lists them (memory.dart).
+  static Future<Set<String>> notUseful() async {
+    final ids = await _readOrNull(_notUseful) ?? '';
+    return ids.split(',').where((id) => id.isNotEmpty).toSet();
+  }
+
+  static Future<void> setNotUseful(Set<String> ids) =>
+      _writeOrSkip(_notUseful, ids.join(','));
 
   static Future<void> setPushSeen(Map<String, String> v) =>
       _s.write(key: _seen, value: jsonEncode(v));

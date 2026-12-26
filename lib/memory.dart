@@ -1,7 +1,8 @@
 // "What Kevin remembers": what the home server keeps for this person.
 //
 //   Waiting    facts from other people's words. Kevin uses one only after a yes
-//   Reminders  what Kevin set on his own, from what he read. Each has an Undo
+//   Reminders  what Kevin set on his own, from what he read, also those that
+//              just rang. "Not useful" takes one back and stops others like it
 //   Saved      what he remembers. The person can add, change and delete them
 //   Kept away  what the server's guard kept from Kevin, without its words
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'look.dart';
 import 'reminders.dart';
+import 'store.dart';
 
 /// This app's name in the server's switches.
 const chatSource = 'chat';
@@ -188,6 +190,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
   /// Null while the lists load.
   List<SavedMemory>? memories;
   List<Reminder> reminders = [];
+
   List<HeldItem> held = [];
   String? trouble;
 
@@ -205,12 +208,13 @@ class _MemoryScreenState extends State<MemoryScreen> {
       final foundMemories = await widget.api.memories();
       final foundReminders = await widget.api.reminders();
       final foundHeld = await widget.api.heldItems();
+      // The server goes on listing one that rang.
+      final notUseful = await Store.notUseful();
       if (!mounted) return;
-      final now = DateTime.now();
       setState(() {
         memories = foundMemories;
         reminders = foundReminders
-            .where((one) => one.source != null && one.at.isAfter(now))
+            .where((one) => one.source != null && !notUseful.contains(one.id))
             .toList();
         held = foundHeld;
         trouble = null;
@@ -252,6 +256,20 @@ class _MemoryScreenState extends State<MemoryScreen> {
     // Also takes back the alarm on this phone.
     await refreshReminders(widget.api);
   });
+
+  Future<void> _markNotUseful(Reminder reminder) => _act(() async {
+    await widget.api.reminderNotUseful(reminder.id);
+    await _hide(reminder.id);
+    // Also takes back the alarm on this phone.
+    await refreshReminders(widget.api);
+  });
+
+  /// Keeps only what is still on the page, so the list does not grow.
+  Future<void> _hide(String id) async {
+    final listed = (await widget.api.reminders()).map((one) => one.id).toSet();
+    final hidden = await Store.notUseful();
+    await Store.setNotUseful({...hidden.intersection(listed), id});
+  }
 
   /// Lets the person type a new memory, or other words for [memory].
   Future<void> _write([SavedMemory? memory]) async {
@@ -350,11 +368,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
         _row(
           reminder.text,
           '${_when(reminder.at)}. ${fromWhere(reminder.source!)}',
-          SoftChip(
-            'Undo',
-            icon: Icons.undo,
-            onTap: () => _undoReminder(reminder),
-          ),
+          _reminderButtons(reminder),
         ),
       _title('Saved'),
       Align(
@@ -378,6 +392,24 @@ class _MemoryScreenState extends State<MemoryScreen> {
         ),
     ];
   }
+
+  /// One that rang cannot be undone any more.
+  Widget _reminderButtons(Reminder reminder) => Wrap(
+    spacing: 8,
+    children: [
+      if (reminder.at.isAfter(DateTime.now()))
+        SoftChip(
+          'Undo',
+          icon: Icons.undo,
+          onTap: () => _undoReminder(reminder),
+        ),
+      SoftChip(
+        'Not useful',
+        icon: Icons.thumb_down_outlined,
+        onTap: () => _markNotUseful(reminder),
+      ),
+    ],
+  );
 
   Widget _changeButtons(SavedMemory memory) => Wrap(
     spacing: 8,
