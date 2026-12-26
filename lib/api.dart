@@ -269,7 +269,7 @@ class Reminder {
     final source = json['source'];
     return Reminder(
       id,
-      at,
+      at.toLocal(),
       withoutDirectionMarks(text),
       source: source is String ? source : null,
     );

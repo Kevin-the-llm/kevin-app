@@ -129,4 +129,13 @@ void main() {
     expect(SavedMemory.from({'name': 'm1'}), isNull);
     expect(fromWhere('fax'), '');
   });
+
+  test('a reminder has the time of this phone', () {
+    final reminder = Reminder.from({
+      'id': 'r1',
+      'at': '2026-12-27T16:00:00Z',
+      'text': 'Pack the tent',
+    });
+    expect(reminder!.at.isUtc, isFalse);
+  });
 }
