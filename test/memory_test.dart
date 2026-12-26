@@ -30,6 +30,24 @@ class AnsweredElsewhereApi extends DemoApi {
   }
 }
 
+/// A reminder that just rang. The server goes on listing it.
+class RangApi extends DemoApi {
+  final notUseful = <String>[];
+
+  @override
+  Future<List<Reminder>> reminders() async => [
+    Reminder(
+      'r9',
+      DateTime.now().subtract(const Duration(hours: 1)),
+      'Did you buy a gift?',
+      source: 'text',
+    ),
+  ];
+
+  @override
+  Future<void> reminderNotUseful(String id) async => notUseful.add(id);
+}
+
 /// The server's guard refuses every memory.
 class StrictApi extends DemoApi {
   @override
@@ -87,6 +105,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('tent'), findsNothing);
     expect(await api.reminders(), isEmpty);
+  });
+
+  testWidgets('one that rang can be marked as not useful', (t) async {
+    useTallScreen(t);
+    final api = RangApi();
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    await t.tap(find.text('Not useful'));
+    await t.pumpAndSettle();
+    expect(api.notUseful, ['r9']);
+    expect(find.text('Did you buy a gift?'), findsNothing);
   });
 
   testWidgets('forgetting asks first', (t) async {

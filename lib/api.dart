@@ -1268,6 +1268,11 @@ class Api {
   Future<void> undoReminder(String id) =>
       _errand('DELETE', '/api/reminders/$id');
 
+  /// Takes back a reminder Kevin set on his own, and he makes no more like it
+  /// (kevin-server 0.3.24). Works for one that rang too.
+  Future<void> reminderNotUseful(String id) =>
+      _errand('POST', '/api/not-useful/$id');
+
   /// For each app: may Kevin read what comes in, and remember it? A server
   /// without the inbox answers with an error.
   Future<Map<String, bool>> memorySwitches() async =>

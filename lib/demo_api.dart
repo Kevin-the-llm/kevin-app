@@ -245,6 +245,9 @@ class DemoApi extends Api {
   }
 
   @override
+  Future<void> reminderNotUseful(String id) => undoReminder(id);
+
+  @override
   Future<Map<String, bool>> memorySwitches() async => {..._switches};
 
   @override
