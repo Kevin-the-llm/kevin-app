@@ -60,7 +60,7 @@ tasks.register("checkLockedLibraries") {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     // Runs the "Hey Kevin" model on the phone (WakeWordModel.kt).
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     testImplementation("junit:junit:4.13.2")

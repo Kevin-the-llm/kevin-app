@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 20
     container:
       # Flutter 3.44 with the Android SDK and Java, pinned by digest.
-      image: ghcr.io/cirruslabs/flutter@sha256:46691e311715845de03a3ba4753a475476936805b29431b1f00f1816981033f8
+      image: ghcr.io/cirruslabs/flutter@sha256:217a3d81b124f3fab82b24633bf66b256cc74528b894e7f17103f70150232077
       # The runner's own big tool folders, so the first step can delete them.
       volumes:
         - /usr/share:/host/usr/share
