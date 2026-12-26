@@ -1579,7 +1579,7 @@ void main() {
     await t.tap(find.text('Read answers out loud'));
     await t.pumpAndSettle();
     expect(saved['aloud'], '1');
-    await t.tap(find.text('Nudges on this phone'));
+    await t.tap(find.text('Nudges and reminders'));
     await t.pumpAndSettle();
     expect(saved['nudges-off'], '1');
   });

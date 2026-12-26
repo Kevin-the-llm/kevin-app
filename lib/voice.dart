@@ -30,6 +30,7 @@ import 'live_eye.dart';
 import 'music.dart';
 import 'look.dart';
 import 'photo.dart';
+import 'reminders.dart';
 import 'settings.dart';
 import 'wake_word.dart';
 import 'weather_card.dart';
@@ -830,6 +831,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     if (_chat != id) widget.onChat?.call(id);
     _chat = id;
     final all = await _waitForReply(id, turn);
+    // The answer can have set a reminder.
+    unawaited(refreshReminders(api));
     if (all == null) return null;
     final last = all.last;
     _parent = last.id;

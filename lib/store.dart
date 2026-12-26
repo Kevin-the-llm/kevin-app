@@ -21,6 +21,7 @@ class Store {
   static const _homeCa = 'home-ca';
   static const _look = 'look', _textSize = 'text-size';
   static const _nudgesOff = 'nudges-off';
+  static const _reminders = 'reminders-seen';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
 
   static Future<String?> server() => _s.read(key: _server);
@@ -226,6 +227,28 @@ class Store {
     } on FormatException {
       return {};
     }
+  }
+
+  /// Each reminder this phone has seen, with its time (reminders.dart). Null
+  /// when it never got a list for this sign-in.
+  static Future<Map<String, DateTime>?> seenReminders() async {
+    final saved = await _s.read(key: _reminders);
+    if (saved == null) return null;
+    final json = jsonDecode(saved);
+    if (json is! Map) return null;
+    final seen = <String, DateTime>{};
+    json.forEach((id, time) {
+      final at = DateTime.tryParse('$time');
+      if (at != null) seen['$id'] = at;
+    });
+    return seen;
+  }
+
+  static Future<void> setSeenReminders(Map<String, DateTime>? seen) async {
+    if (seen == null) return _s.delete(key: _reminders);
+    final times = <String, String>{};
+    seen.forEach((id, at) => times[id] = at.toUtc().toIso8601String());
+    await _s.write(key: _reminders, value: jsonEncode(times));
   }
 
   static Future<void> setPushSeen(Map<String, String> v) =>

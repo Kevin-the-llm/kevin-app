@@ -218,7 +218,9 @@ class DemoApi extends Api {
     _approvals.removeWhere((approval) => approval.id == id);
   }
 
-  // No push login, so startNudges stops before it asks for anything.
+  @override
+  Future<List<Reminder>> reminders() async => const [];
+
   @override
   Future<dynamic> pushLogin() async => null;
 

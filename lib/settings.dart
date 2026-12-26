@@ -14,6 +14,7 @@ import 'api.dart';
 import 'demo_api.dart';
 import 'look.dart';
 import 'nudges.dart';
+import 'reminders.dart';
 import 'shared_login.dart';
 import 'store.dart';
 import 'voice.dart';
@@ -143,6 +144,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   bool aloud = false;
   bool nudgesOn = true;
+
+  /// False when Android does not let the app ring at the exact minute.
+  bool ringsOnTime = true;
   String? email;
   String? version;
 
@@ -206,6 +210,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     WidgetsBinding.instance.addObserver(this);
     _loadWakeWord();
     _loadPhoneChoices();
+    _loadRingsOnTime();
     _loadVersion();
     _loadAccount();
     _loadMuted();
@@ -217,7 +222,15 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// Back from the phone's settings: Kevin may be the assistant now.
   @override
   void didChangeAppLifecycleState(AppLifecycleState now) {
-    if (now == AppLifecycleState.resumed) _loadWakeWord();
+    if (now != AppLifecycleState.resumed) return;
+    _loadWakeWord();
+    _loadRingsOnTime();
+  }
+
+  /// Again after Android's own page, where the person can change it.
+  Future<void> _loadRingsOnTime() async {
+    final allowed = await canRingOnTime();
+    if (mounted) setState(() => ringsOnTime = allowed);
   }
 
   Future<void> _loadWakeWord() async {
@@ -748,15 +761,29 @@ class _SettingsScreenState extends State<SettingsScreen>
           _onCard(
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Nudges on this phone'),
+              title: const Text('Nudges and reminders'),
               subtitle: const Text(
-                'Short reminders Kevin sends a few times a '
-                'day.',
+                'On this phone: what you asked for, and short nudges.',
               ),
               value: nudgesOn,
               onChanged: _setNudges,
             ),
           ),
+          if (nudgesOn && !ringsOnTime)
+            _onCard(
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Reminders can ring a few minutes late'),
+                subtitle: Text(
+                  'Let Kevin set alarms on this phone, and they ring on '
+                  'time.',
+                ),
+                trailing: TextButton(
+                  onPressed: askToRingOnTime,
+                  child: Text('Allow'),
+                ),
+              ),
+            ),
           const SizedBox(height: 8),
           if (ownersOnly)
             const Text(

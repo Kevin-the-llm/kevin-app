@@ -31,6 +31,7 @@ import 'photo.dart';
 import 'look.dart';
 import 'nudges.dart';
 import 'picture.dart';
+import 'reminders.dart';
 import 'report.dart';
 import 'settings.dart';
 import 'shared_login.dart';
@@ -266,7 +267,11 @@ class _GateState extends State<Gate> {
     _isVisible =
         state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
-    if (_isVisible && !wasVisible) _lookForLogin();
+    if (_isVisible && !wasVisible) {
+      _lookForLogin();
+      final listening = _listening;
+      if (listening != null) unawaited(refreshReminders(listening));
+    }
   }
 
   /// True in the demo too: it must not turn into somebody's real chats.
@@ -965,6 +970,19 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// The answer can have set, moved or cancelled a reminder. When a new one
+  /// can ring late, says so, with the way to change that.
+  Future<void> _refreshReminders() async {
+    final canBeLate = await refreshReminders(widget.api);
+    if (!canBeLate || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Your reminder can ring a few minutes late.'),
+        action: SnackBarAction(label: 'Fix', onPressed: askToRingOnTime),
+      ),
+    );
+  }
+
   /// Puts the chat in the list it belongs in (home_chats.dart).
   Future<void> _sort() async {
     final id = conversationId;
@@ -1194,6 +1212,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       reachedServer = true;
       conversationId = id;
       await _waitFor(id);
+      unawaited(_refreshReminders());
       // Read out loud and music only for the answer that came in just now.
       final last = messages.isEmpty ? null : messages.last;
       if (last != null && !last.fromUser && last.id != before) {

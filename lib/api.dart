@@ -250,6 +250,23 @@ class Errand {
   final String? lastResult;
 }
 
+/// Something Kevin says at a set time ("remind me at 5").
+class Reminder {
+  Reminder(this.id, this.at, this.text);
+  final String id;
+  final DateTime at;
+  final String text;
+
+  /// Null when a part is missing or the time is not a time.
+  static Reminder? from(dynamic json) {
+    if (json is! Map) return null;
+    final id = json['id'], text = json['text'];
+    final at = DateTime.tryParse('${json['at']}');
+    if (id is! String || text is! String || at == null) return null;
+    return Reminder(id, at, withoutDirectionMarks(text));
+  }
+}
+
 class Approval {
   Approval(this.id, this.question, this.host);
   final String id;
@@ -1174,6 +1191,20 @@ class Api {
 
   Future<void> answerApproval(String id, bool allow) =>
       _errand('POST', '/api/approvals/$id', body: {'allow': allow});
+
+  /// The reminders of the coming week, and those of the last 12 hours. Every
+  /// account may ask (kevin-server 0.3.17).
+  Future<List<Reminder>> reminders() async {
+    final json = await _errand('GET', '/api/reminders');
+    // Not an empty list: that would take back the alarms.
+    if (json is! List) throw ApiError(502, 'The errand server sent no list.');
+    final found = <Reminder>[];
+    for (final item in json) {
+      final reminder = Reminder.from(item);
+      if (reminder != null) found.add(reminder);
+    }
+    return found;
+  }
 
   /// This person's own phone topic and its login, for nudges.
   Future<dynamic> pushLogin() => _errand('GET', '/api/push');

@@ -6,6 +6,7 @@
 // person's topic and login, keeps them in Android's encrypted storage, and
 // checks the topic about every 15 minutes, also when the app is closed
 // (Android WorkManager). What is new shows as a normal phone notification.
+// The same check gets the coming reminders (reminders.dart), for every login.
 //
 // When the server cannot be reached, the check finds nothing and tries
 // again later. ntfy keeps messages for 12 hours, so a nudge
@@ -15,10 +16,15 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:kevin_shared_login/kevin_shared_login.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'api.dart';
+import 'demo_api.dart';
 import 'home_ca.dart';
+import 'notifications.dart';
+import 'reminders.dart';
+import 'shared_login.dart';
 import 'store.dart';
 
 const _task = 'kevin-nudges';
@@ -29,23 +35,9 @@ const _channel = AndroidNotificationChannel(
   importance: Importance.high,
 );
 
-/// How one nudge with [text] is shown. Secret: the words can come from
-/// to-dos or emails, and Android shows "private" words on a locked phone
-/// unless the person changed a setting. It shows after the unlock.
+/// How one nudge with [text] is shown.
 AndroidNotificationDetails nudgeDetails(String text) =>
-    AndroidNotificationDetails(
-      _channel.id,
-      _channel.name,
-      channelDescription: _channel.description,
-      importance: Importance.high,
-      priority: Priority.high,
-      visibility: NotificationVisibility.secret,
-      // His shape in the status bar; coral where Android shows a colour
-      // next to it.
-      icon: '@drawable/ic_stat_kevin',
-      color: const Color(0xFFF0603F),
-      styleInformation: BigTextStyleInformation(text),
-    );
+    kevinNotification(_channel, text);
 
 class PushLogin {
   const PushLogin(this.topic, this.user, this.password);
@@ -68,9 +60,12 @@ class PushLogin {
 }
 
 class Nudge {
-  const Nudge(this.id, this.time, this.title, this.text);
+  const Nudge(this.id, this.time, this.title, this.text, {this.reminderId});
   final String id, title, text;
   final int time;
+
+  /// The reminder this is about, if it is one.
+  final String? reminderId;
 }
 
 /// The messages in ntfy's poll answer: one JSON object per line. Only real
@@ -88,6 +83,7 @@ List<Nudge> parsePoll(String body) {
             m['time'] is int ? m['time'] as int : 0,
             withoutDirectionMarks('${m['title'] ?? 'Kevin'}'),
             withoutDirectionMarks('${m['message'] ?? ''}'),
+            reminderId: _reminderIdIn(m['tags']),
           ),
         );
       }
@@ -99,19 +95,32 @@ List<Nudge> parsePoll(String body) {
   return out;
 }
 
-final _shown = FlutterLocalNotificationsPlugin();
+/// The reminder that the server named in a push's tags, or null.
+String? _reminderIdIn(Object? tags) {
+  if (tags is! List) return null;
+  const start = 'reminder-';
+  for (final tag in tags) {
+    if (tag is String && tag.startsWith(start)) {
+      return tag.substring(start.length);
+    }
+  }
+  return null;
+}
 
-Future<void> _initNotifications() async {
-  await _shown.initialize(
-    settings: const InitializationSettings(
-      android: AndroidInitializationSettings('@drawable/ic_stat_kevin'),
-    ),
-  );
-  await _shown
-      .resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin
-      >()
-      ?.createNotificationChannel(_channel);
+/// [news] without the reminders that rang on this phone by themselves. An
+/// alarm that still waits is for an old time: the reminder was moved.
+List<Nudge> withoutRungReminders(
+  List<Nudge> news,
+  Map<String, DateTime> seen,
+  DateTime now,
+) {
+  final toShow = <Nudge>[];
+  for (final nudge in news) {
+    final alarmAt = seen[nudge.reminderId];
+    final hasRung = alarmAt != null && !alarmAt.isAfter(now);
+    if (!hasRung) toShow.add(nudge);
+  }
+  return toShow;
 }
 
 /// Shows what is new on this person's topic. Returns how many were shown.
@@ -138,9 +147,12 @@ Future<int> checkNudges() async {
     if (res.statusCode != 200) return 0;
     final news = parsePoll(body);
     if (news.isEmpty) return 0;
-    await _initNotifications();
-    for (final n in news) {
-      await _shown.show(
+    await prepareNotifications(_channel);
+    final seenReminders =
+        await Store.seenReminders() ?? const <String, DateTime>{};
+    final toShow = withoutRungReminders(news, seenReminders, DateTime.now());
+    for (final n in toShow) {
+      await phoneNotifications.show(
         id: n.id.hashCode & 0x7fffffff,
         title: n.title,
         body: n.text,
@@ -148,7 +160,8 @@ Future<int> checkNudges() async {
       );
     }
     await Store.setPushSeen(markSeen(seen, login.topic, news.last.id));
-    return news.length;
+    await rememberPushedReminders([for (final n in toShow) ?n.reminderId]);
+    return toShow.length;
   } finally {
     http.close(force: true);
   }
@@ -162,6 +175,8 @@ void nudgeTask() {
       WidgetsFlutterBinding.ensureInitialized();
       await Store.prepare();
       await loadHomeCa();
+      sharedLogin = SharedLogin();
+      await _checkReminders();
       await checkNudges();
     } catch (_) {
       // Away from home, server busy: the next check tries again.
@@ -170,14 +185,45 @@ void nudgeTask() {
   });
 }
 
+/// Before the pushes, so a reminder that has an alarm by now is not also shown
+/// as a push.
+Future<void> _checkReminders() async {
+  final api = await savedApi();
+  if (api == null || !api.hasLogin) return forgetReminders();
+  await refreshReminders(api);
+}
+
 bool get _inTest => Platform.environment.containsKey('FLUTTER_TEST');
 
-/// After sign-in: get this person's topic, ask may-we-notify, start the
-/// background check, and check once now. Every part may fail quietly; the
-/// app works the same without nudges.
+/// After sign-in: ask may-we-notify, start the background check, and check
+/// once now. Every part may fail quietly; the app works the same without it.
 Future<void> startNudges(Api api) async {
-  if (_inTest || !Platform.isAndroid) return;
+  if (_inTest || !Platform.isAndroid || api is DemoApi) return;
   if (await Store.nudgesOff()) return;
+  await _listenForPushes(api);
+  // A sign-out or "nudges off" during those calls wins.
+  if (!await nudgesStillWanted(api)) return;
+  try {
+    await prepareNotifications(_channel);
+    await androidNotifications()?.requestNotificationsPermission();
+    await Workmanager().initialize(nudgeTask);
+    await Workmanager().registerPeriodicTask(
+      _task,
+      _task,
+      frequency: const Duration(minutes: 15),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: NetworkType.connected),
+    );
+    await refreshReminders(api);
+    await checkNudges();
+  } catch (_) {
+    // No network: the background check tries again.
+  }
+}
+
+/// Gets this person's topic and its login. An account without a topic still
+/// gets its reminders.
+Future<void> _listenForPushes(Api api) async {
   try {
     final login = PushLogin.from(await api.pushLogin());
     if (login == null) return;
@@ -188,50 +234,39 @@ Future<void> startNudges(Api api) async {
     if (!await nudgesStillWanted(api)) return;
     await Store.setNtfy(ntfy);
     await Store.setPushLogin(login.toJson());
-    await _initNotifications();
-    await _shown
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
-    await Workmanager().initialize(nudgeTask);
-    await Workmanager().registerPeriodicTask(
-      _task,
-      _task,
-      frequency: const Duration(minutes: 15),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      constraints: Constraints(networkType: NetworkType.connected),
-    );
-    await checkNudges();
   } catch (_) {
-    // No topic for this account, or no network: no phone nudges for now.
+    // No topic for this account, or no network.
   }
 }
 
-/// After sign-out: stop listening and forget the topic login. Which nudges
-/// were shown is kept: the same person signing in again must not get them
-/// all a second time.
+/// After sign-out: stop listening, forget the topic login and take back the
+/// alarms. Which nudges were shown is kept: the same person signing in again
+/// must not get them all a second time.
 Future<void> stopNudges() async {
   if (_inTest || !Platform.isAndroid) return;
+  await Store.setPushLogin(null);
+  await _stopChecks();
+}
+
+Future<void> _stopChecks() async {
   try {
     await Workmanager().cancelByUniqueName(_task);
   } catch (_) {}
-  await Store.setPushLogin(null);
+  await forgetReminders();
 }
 
 /// True while this account is signed in and wants nudges on this phone.
 Future<bool> nudgesStillWanted(Api api) async =>
     api.hasLogin && !await Store.nudgesOff();
 
-/// The switch on the settings page: nudges on this phone, or none. Off
-/// stops the background check; on starts it again like after a sign-in.
+/// The switch on the settings page: nudges and reminders on this phone, or
+/// none. Off stops the background check and takes back the alarms; on starts
+/// it again like after a sign-in.
 Future<void> setNudgesOn(Api api, bool on) async {
   await Store.setNudgesOff(!on);
   if (on) return startNudges(api);
   if (_inTest || !Platform.isAndroid) return;
-  try {
-    await Workmanager().cancelByUniqueName(_task);
-  } catch (_) {}
+  await _stopChecks();
 }
 
 /// Where to start reading [topic]: after the last nudge shown from it. The

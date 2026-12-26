@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Nudges from Kevin show as phone notifications (Android 13+ asks). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- A reminder rings at its minute (lib/reminders.dart). From Android 14 the
+         person allows it on a settings page. Google Play keeps the permission
+         that needs no asking (USE_EXACT_ALARM) for alarm and calendar apps. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- Android drops all alarms at a restart, so they are set again after it. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- A spoken talk with Kevin. The sound goes to the home server only.
          "Hey Kevin" is heard on the phone itself. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -115,6 +121,21 @@
             android:name=".NoRecognitionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+        <!-- Shows a reminder at its time, and sets the alarms again after a
+             restart or an update of the app. -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false"/>
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
         <!-- Kevin on the home screen (KevinWidget.kt): the bar and the
              square. They show no data; a tap opens the app or the panel. -->
         <receiver

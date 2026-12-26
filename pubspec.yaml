@@ -58,6 +58,8 @@ dependencies:
   # Nudges on the phone: a check every 15 minutes, and the notification.
   workmanager: ^0.10.10
   flutter_local_notifications: ^23.0.4
+  # The time type flutter_local_notifications wants for an alarm.
+  timezone: ^0.11.2
   # The live camera in the spoken talk: Kevin sees what you show him.
   camera: ^0.12.2
   material_ui: ^1.12.0
