@@ -307,6 +307,21 @@ void main() {
       expect(saved, isNot(contains('borrowed-login-id')));
     });
 
+    testApp('an app with its own login shows sign-in after a sign-out', (
+      t,
+    ) async {
+      saved['server'] = 'https://kevin.example.com';
+      saved['refresh'] = 'refreshToken=key-0';
+      await openApp(t);
+      expect(find.byType(HomeScreen), findsOneWidget);
+
+      await otherApps.lender.signOut();
+      await t.pumpAndSettle();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(saved, isNot(contains('refresh')));
+    });
+
     /// Taps Sign out in Settings. True when that ended the login.
     Future<bool> signOutInSettings(WidgetTester t) async {
       var isOut = false;

@@ -224,9 +224,9 @@ class _GateState extends State<Gate> {
   /// True while the other Kevin apps are asked for a login.
   bool _isLooking = false;
 
-  /// True from the start until the other apps answered for the first time. The
-  /// setup screen would only flash by.
-  bool _isFirstLook = sharedLogin != null;
+  /// True from a start without a login until the other apps answered for the
+  /// first time. The setup screen would only flash by.
+  bool _isFirstLook = false;
 
   /// What the setup and sign-in screens say about the other Kevin apps.
   String? _notice;
@@ -251,6 +251,7 @@ class _GateState extends State<Gate> {
     if (!mounted) return;
     setState(() {
       api = saved;
+      _isFirstLook = sharedLogin != null && !_hasLogin;
       loading = false;
     });
     final lender = KevinLender().answering(signOut: _signOutForOtherApp);
@@ -280,14 +281,15 @@ class _GateState extends State<Gate> {
     if (!_isVisible || isSigningOut || _isLooking) return;
     _isLooking = true;
     var result = BorrowResult.nothing;
+    Api? saved;
     try {
       result = await borrowLogin(otherApps);
+      if (result == BorrowResult.borrowed) saved = await savedApi();
     } on PlatformException {
       // The phone's storage did not answer: the person can still sign in.
     } finally {
       _isLooking = false;
     }
-    final saved = result == BorrowResult.borrowed ? await savedApi() : null;
     if (!mounted) return;
     setState(() {
       _isFirstLook = false;
@@ -341,7 +343,7 @@ class _GateState extends State<Gate> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading || (_isFirstLook && !_hasLogin)) {
+    if (loading || _isFirstLook) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final a = api;
