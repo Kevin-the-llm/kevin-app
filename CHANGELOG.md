@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.9.0...v0.10.0) (2026-12-26)
+
+
+### Features
+
+* see what Kevin remembers, and say yes, no or undo ([#47](https://github.com/Kevin-the-llm/kevin-app/issues/47)) ([775c578](https://github.com/Kevin-the-llm/kevin-app/commit/775c5788e46b8d47d665e391645a69c9c63da830))
+
 ## [0.9.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.8.0...v0.9.0) (2026-12-26)
 
 
