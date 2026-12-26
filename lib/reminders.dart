@@ -37,7 +37,7 @@ class ReminderPlan {
   /// Their time passed before this phone knew of them.
   final missed = <Reminder>[];
 
-  /// Ids of the reminders that were cancelled.
+  /// Ids of the reminders whose alarm must not ring any more.
   final toCancel = <String>[];
 
   /// Each reminder this phone has seen, with its time.
@@ -59,8 +59,15 @@ ReminderPlan planReminders(
       continue;
     }
     // At a new sign-in the old ones may have rung already.
-    final isNew = seen != null && !seen.containsKey(reminder.id);
-    if (isNew) plan.missed.add(reminder);
+    if (seen == null) continue;
+    final alarmAt = seen[reminder.id];
+    if (alarmAt == null) {
+      plan.missed.add(reminder);
+    } else if (alarmAt.isAfter(now)) {
+      // Moved to an earlier time that passed: its alarm would ring too late.
+      plan.toCancel.add(reminder.id);
+      plan.missed.add(reminder);
+    }
   }
   if (seen == null) return plan;
   seen.forEach((id, at) {
@@ -144,15 +151,16 @@ Future<void> _setAlarm(Reminder reminder, {required bool isExact}) =>
 NotificationDetails _details(String text) =>
     NotificationDetails(android: kevinNotification(_channel, text));
 
-/// Remembers reminders that showed as a push, so the server's list does not
-/// bring them up again as missed.
+/// Remembers reminders that showed as a push, so neither an alarm nor the
+/// server's list brings them up again.
 Future<void> rememberPushedReminders(List<String> ids) async {
   if (ids.isEmpty) return;
   await Store.alone(() async {
     final seen = await Store.seenReminders();
     if (seen == null) return;
     for (final id in ids) {
-      seen.putIfAbsent(id, DateTime.now);
+      await phoneNotifications.cancel(id: notificationId(id));
+      seen[id] = DateTime.now();
     }
     await Store.setSeenReminders(seen);
   });

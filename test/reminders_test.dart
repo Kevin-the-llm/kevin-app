@@ -47,6 +47,14 @@ void main() {
       expect(plan.seen.keys, ['rang']);
     });
 
+    test('one moved to an earlier time that passed shows now, not later', () {
+      final listed = [reminderIn('moved', -hour)];
+      final plan = planReminders(listed, {'moved': now.add(hour)}, now);
+      expect(plan.toCancel, ['moved']);
+      expect(ids(plan.missed), ['moved']);
+      expect(planReminders(listed, plan.seen, now).missed, isEmpty);
+    });
+
     test('a cancelled reminder loses its alarm', () {
       final plan = planReminders([], {'gone': now.add(hour)}, now);
       expect(plan.toCancel, ['gone']);

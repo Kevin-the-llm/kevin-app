@@ -107,11 +107,21 @@ String? _reminderIdIn(Object? tags) {
   return null;
 }
 
-/// [news] without the reminders this phone rings by itself.
-List<Nudge> withoutSeenReminders(List<Nudge> news, Set<String> seenIds) => [
-  for (final nudge in news)
-    if (!seenIds.contains(nudge.reminderId)) nudge,
-];
+/// [news] without the reminders that rang on this phone by themselves. An
+/// alarm that still waits is for an old time: the reminder was moved.
+List<Nudge> withoutRungReminders(
+  List<Nudge> news,
+  Map<String, DateTime> seen,
+  DateTime now,
+) {
+  final toShow = <Nudge>[];
+  for (final nudge in news) {
+    final alarmAt = seen[nudge.reminderId];
+    final hasRung = alarmAt != null && !alarmAt.isAfter(now);
+    if (!hasRung) toShow.add(nudge);
+  }
+  return toShow;
+}
 
 /// Shows what is new on this person's topic. Returns how many were shown.
 Future<int> checkNudges() async {
@@ -138,8 +148,9 @@ Future<int> checkNudges() async {
     final news = parsePoll(body);
     if (news.isEmpty) return 0;
     await prepareNotifications(_channel);
-    final seenReminders = await Store.seenReminders() ?? const {};
-    final toShow = withoutSeenReminders(news, seenReminders.keys.toSet());
+    final seenReminders =
+        await Store.seenReminders() ?? const <String, DateTime>{};
+    final toShow = withoutRungReminders(news, seenReminders, DateTime.now());
     for (final n in toShow) {
       await phoneNotifications.show(
         id: n.id.hashCode & 0x7fffffff,
