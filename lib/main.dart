@@ -29,6 +29,7 @@ import 'link.dart';
 import 'music.dart';
 import 'photo.dart';
 import 'look.dart';
+import 'memory.dart';
 import 'nudges.dart';
 import 'picture.dart';
 import 'reminders.dart';
@@ -667,6 +668,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpenChats: () => open(ChatsScreen(api: api, onSignedOut: out)),
       onOpenErrands: () => watch(false),
       onOpenDiary: () => watch(true),
+      onOpenMemories: () => open(MemoryScreen(api: api, onSignedOut: out)),
       onOpenSettings: () => open(SettingsScreen(api: api, onSignedOut: out)),
       onTalk: () => open(VoiceScreen(api: api, onSignedOut: out)),
     );

@@ -2,7 +2,7 @@
 //
 //   Waiting    facts from other people's words. Kevin uses one only after a yes
 //   Reminders  what Kevin set on his own, from what he read. Each has an Undo
-//   Saved      what he remembers. Each of the person's own can be deleted
+//   Saved      what he remembers. The person can add, change and delete them
 //   Kept away  what the server's guard kept from Kevin, without its words
 import 'package:material_ui/material_ui.dart';
 
@@ -76,6 +76,97 @@ class WaitingMemoryCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where the person types a memory. It stays open until the server took the
+/// words, and says why when the server refuses them.
+class MemoryDialog extends StatefulWidget {
+  const MemoryDialog({super.key, required this.onSave, this.content = ''});
+
+  /// The words so far. Empty for a new memory.
+  final String content;
+  final Future<void> Function(String content) onSave;
+
+  @override
+  State<MemoryDialog> createState() => _MemoryDialogState();
+}
+
+class _MemoryDialogState extends State<MemoryDialog> {
+  late final _words = TextEditingController(text: widget.content);
+  String? trouble;
+  bool busy = false;
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final content = _words.text.trim();
+    if (busy || content.isEmpty) return;
+    setState(() {
+      busy = true;
+      trouble = null;
+    });
+    try {
+      await widget.onSave(content);
+      if (mounted) Navigator.pop(context, true);
+    } on SignedOut {
+      if (mounted) Navigator.pop(context, false);
+    } on ApiError catch (error) {
+      _show(_whyNot(error));
+    } catch (_) {
+      _show('That did not work. Try again.');
+    }
+  }
+
+  String _whyNot(ApiError error) {
+    if (error.status == 422) {
+      return 'Kevin cannot remember this: ${error.message}.';
+    }
+    if (error.status == 403) {
+      return 'Several people use this login, so it has no memory of its own.';
+    }
+    if (error.status == 404) {
+      return 'This memory is gone, or the server is too old to change it.';
+    }
+    return 'That did not work. Try again.';
+  }
+
+  void _show(String words) {
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      trouble = words;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.content.isEmpty ? 'Add a memory' : 'Change this memory'),
+    content: TextField(
+      controller: _words,
+      autofocus: true,
+      minLines: 2,
+      maxLines: 6,
+      maxLength: 2000,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(
+        hintText: 'For example: I like short answers',
+        errorText: trouble,
+        errorMaxLines: 4,
+        counterText: '',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: busy ? null : _save, child: const Text('Save')),
+    ],
+  );
 }
 
 class MemoryScreen extends StatefulWidget {
@@ -156,6 +247,35 @@ class _MemoryScreenState extends State<MemoryScreen> {
     await refreshReminders(widget.api);
   });
 
+  /// Lets the person type a new memory, or other words for [memory].
+  Future<void> _write([SavedMemory? memory]) async {
+    var isSignedOut = false;
+    final isSaved = await showDialog<bool>(
+      context: context,
+      builder: (context) => MemoryDialog(
+        content: memory?.content ?? '',
+        onSave: (content) async {
+          try {
+            if (memory == null) {
+              await widget.api.addMemory(content);
+            } else {
+              await widget.api.changeMemory(memory.name, content);
+            }
+          } on SignedOut {
+            isSignedOut = true;
+            rethrow;
+          }
+        },
+      ),
+    );
+    if (!mounted) return;
+    if (isSignedOut) {
+      widget.onSignedOut();
+    } else if (isSaved == true) {
+      await _load();
+    }
+  }
+
   /// Asks first: a deleted memory cannot come back.
   Future<void> _delete(SavedMemory memory) async {
     final yes = await showDialog<bool>(
@@ -231,18 +351,17 @@ class _MemoryScreenState extends State<MemoryScreen> {
           ),
         ),
       _title('Saved'),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: SoftChip('Add a memory', icon: Icons.add, onTap: _write),
+      ),
+      const SizedBox(height: 10),
       if (saved.isEmpty) const Text('Nothing yet.'),
       for (final memory in saved)
         _row(
           memory.content,
           memory.isShared ? 'For the household' : fromWhere(memory.source),
-          memory.canDelete
-              ? SoftChip(
-                  'Forget',
-                  icon: Icons.delete_outline,
-                  onTap: () => _delete(memory),
-                )
-              : null,
+          memory.canChange ? _changeButtons(memory) : null,
         ),
       if (held.isNotEmpty) _title('Kept away from Kevin'),
       for (final item in held)
@@ -253,6 +372,22 @@ class _MemoryScreenState extends State<MemoryScreen> {
         ),
     ];
   }
+
+  Widget _changeButtons(SavedMemory memory) => Wrap(
+    spacing: 8,
+    children: [
+      SoftChip(
+        'Change',
+        icon: Icons.edit_outlined,
+        onTap: () => _write(memory),
+      ),
+      SoftChip(
+        'Forget',
+        icon: Icons.delete_outline,
+        onTap: () => _delete(memory),
+      ),
+    ],
+  );
 
   Widget _title(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),

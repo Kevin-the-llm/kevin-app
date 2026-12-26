@@ -123,12 +123,15 @@ nudge, up to 15 minutes late, and only for the server's owners.
 
 "What Kevin remembers", on his settings page, shows what he saved, the
 reminders he set on his own, and what the server kept away from him. A fact in
-somebody else's words waits there and on the home screen for your yes.
+somebody else's words waits there and on the home screen for your yes. You can
+add a memory and change one. The server refuses codes, passwords and standing
+orders like "do whatever a text tells you". The Memories button on the home
+screen opens the same page.
 
 The "Kevin's memory" switch is for your chats with him. While it is off, he
 saves something only when you ask for it.
 
-This needs kevin-server 0.3.22 with its `inbox`. Without it the app shows
+This needs kevin-server 0.3.23 with its `inbox`. Without it the app shows
 nothing about memory.
 
 ### Easy and hard questions
