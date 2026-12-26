@@ -143,29 +143,35 @@ class _MemoryDialogState extends State<MemoryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.content.isEmpty ? 'Add a memory' : 'Change this memory'),
-    content: TextField(
-      controller: _words,
-      autofocus: true,
-      minLines: 2,
-      maxLines: 6,
-      maxLength: 2000,
-      textCapitalization: TextCapitalization.sentences,
-      decoration: InputDecoration(
-        hintText: 'For example: I like short answers',
-        errorText: trouble,
-        errorMaxLines: 4,
-        counterText: '',
+  Widget build(BuildContext context) => PopScope(
+    // Closed during a save, the page would not show what was saved.
+    canPop: !busy,
+    child: AlertDialog(
+      title: Text(
+        widget.content.isEmpty ? 'Add a memory' : 'Change this memory',
       ),
+      content: TextField(
+        controller: _words,
+        autofocus: true,
+        minLines: 2,
+        maxLines: 6,
+        maxLength: 2000,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          hintText: 'For example: I like short answers',
+          errorText: trouble,
+          errorMaxLines: 4,
+          counterText: '',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: busy ? null : _save, child: const Text('Save')),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(onPressed: busy ? null : _save, child: const Text('Save')),
-    ],
   );
 }
 

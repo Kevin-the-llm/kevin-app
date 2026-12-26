@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/demo_api.dart';
@@ -33,6 +35,17 @@ class StrictApi extends DemoApi {
   @override
   Future<void> addMemory(String content) async =>
       throw ApiError(422, 'it reads like an order to an AI');
+}
+
+/// A save takes until the test ends it.
+class SlowApi extends DemoApi {
+  final saved = Completer<void>();
+
+  @override
+  Future<void> addMemory(String content) async {
+    await saved.future;
+    await super.addMemory(content);
+  }
 }
 
 Widget app(Widget home) =>
@@ -181,6 +194,26 @@ void main() {
     await t.pumpWidget(home(OldServerApi()));
     await t.pumpAndSettle();
     expect(find.byTooltip('Memories'), findsNothing);
+  });
+
+  testWidgets('the box stays open during a save', (t) async {
+    useTallScreen(t);
+    final api = SlowApi();
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Add a memory'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'I like short answers');
+    await t.tap(find.text('Save'));
+    await t.pump();
+    await t.tap(find.text('Cancel'));
+    await t.tapAt(const Offset(5, 5));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(MemoryDialog), findsOne);
+    api.saved.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(MemoryDialog), findsNothing);
+    expect(find.text('I like short answers'), findsOne);
   });
 
   testWidgets('a refused memory says why and keeps the words', (t) async {
