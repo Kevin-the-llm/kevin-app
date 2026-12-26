@@ -10,6 +10,8 @@ import 'package:kevin/settings.dart';
 import 'package:kevin/today.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'store_upgrade_test.dart' show useSecureBox;
+
 /// A server from before the inbox.
 class OldServerApi extends DemoApi {
   @override
@@ -77,7 +79,10 @@ void useTallScreen(WidgetTester t) {
 }
 
 void main() {
-  setUp(() => KevinAvatar.live = false);
+  setUp(() {
+    KevinAvatar.live = false;
+    useSecureBox();
+  });
 
   testWidgets('a waiting fact is saved after a yes', (t) async {
     useTallScreen(t);
@@ -116,6 +121,12 @@ void main() {
     await t.tap(find.text('Not useful'));
     await t.pumpAndSettle();
     expect(api.notUseful, ['r9']);
+    expect(find.text('Did you buy a gift?'), findsNothing);
+    // Also when the page opens again.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(app(MemoryScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('Saved'), findsOne);
     expect(find.text('Did you buy a gift?'), findsNothing);
   });
 

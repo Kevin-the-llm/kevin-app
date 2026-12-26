@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'look.dart';
 import 'reminders.dart';
+import 'store.dart';
 
 /// This app's name in the server's switches.
 const chatSource = 'chat';
@@ -190,8 +191,6 @@ class _MemoryScreenState extends State<MemoryScreen> {
   List<SavedMemory>? memories;
   List<Reminder> reminders = [];
 
-  /// The server still lists one that rang, so the page leaves these out.
-  final _notUseful = <String>{};
   List<HeldItem> held = [];
   String? trouble;
 
@@ -209,11 +208,13 @@ class _MemoryScreenState extends State<MemoryScreen> {
       final foundMemories = await widget.api.memories();
       final foundReminders = await widget.api.reminders();
       final foundHeld = await widget.api.heldItems();
+      // The server goes on listing one that rang.
+      final notUseful = await Store.notUseful();
       if (!mounted) return;
       setState(() {
         memories = foundMemories;
         reminders = foundReminders
-            .where((one) => one.source != null && !_notUseful.contains(one.id))
+            .where((one) => one.source != null && !notUseful.contains(one.id))
             .toList();
         held = foundHeld;
         trouble = null;
@@ -258,10 +259,17 @@ class _MemoryScreenState extends State<MemoryScreen> {
 
   Future<void> _markNotUseful(Reminder reminder) => _act(() async {
     await widget.api.reminderNotUseful(reminder.id);
-    _notUseful.add(reminder.id);
+    await _hide(reminder.id);
     // Also takes back the alarm on this phone.
     await refreshReminders(widget.api);
   });
+
+  /// Keeps only what is still on the page, so the list does not grow.
+  Future<void> _hide(String id) async {
+    final listed = (await widget.api.reminders()).map((one) => one.id).toSet();
+    final hidden = await Store.notUseful();
+    await Store.setNotUseful({...hidden.intersection(listed), id});
+  }
 
   /// Lets the person type a new memory, or other words for [memory].
   Future<void> _write([SavedMemory? memory]) async {
