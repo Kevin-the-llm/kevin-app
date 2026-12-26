@@ -168,6 +168,11 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     } on SignedOut {
       widget.onSignedOut();
       return;
+    } on ApiError {
+      // The server answers, so it is not down. Another phone may have said
+      // yes or no already.
+      await _loadWaiting();
+      return;
     } catch (_) {
       await _showOffline();
       return;

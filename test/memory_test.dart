@@ -19,6 +19,15 @@ class OldServerApi extends DemoApi {
       throw ApiError(404, 'not found');
 }
 
+/// Another phone has just answered the waiting fact.
+class AnsweredElsewhereApi extends DemoApi {
+  @override
+  Future<void> answerMemory(String name, bool keep) async {
+    await super.answerMemory(name, true);
+    throw ApiError(404, 'not found');
+  }
+}
+
 Widget app(Widget home) =>
     MaterialApp(theme: KevinApp.theme(Brightness.light), home: home);
 
@@ -96,6 +105,26 @@ void main() {
     await t.pumpAndSettle();
     expect(card, findsNothing);
     expect(await api.memories(), hasLength(1));
+  });
+
+  testWidgets('a fact answered on another phone goes away', (t) async {
+    useTallScreen(t);
+    await t.pumpWidget(
+      app(
+        TodayScreen(
+          api: AnsweredElsewhereApi(),
+          onSignedOut: () {},
+          onAsk: () {},
+          onOpenErrands: () {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final card = find.byType(WaitingMemoryCard);
+    await t.tap(find.descendant(of: card, matching: find.text('Yes')));
+    await t.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(find.textContaining('does not answer'), findsNothing);
   });
 
   testWidgets('the switch is saved on the server', (t) async {

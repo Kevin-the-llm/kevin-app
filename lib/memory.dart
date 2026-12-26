@@ -143,6 +143,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
           const SnackBar(content: Text('That did not work. Try again.')),
         );
       }
+      // It may be gone already, from another phone.
+      await _load();
     } finally {
       busy = false;
     }
