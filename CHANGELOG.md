@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.7.1...v0.8.0) (2026-12-26)
+
+
+### Features
+
+* open signed in when another Kevin app on the phone is ([#43](https://github.com/Kevin-the-llm/kevin-app/issues/43)) ([337a5f5](https://github.com/Kevin-the-llm/kevin-app/commit/337a5f570b6243aa69e942017bfde2954b8e1f6f))
+
 ## [0.7.1](https://github.com/Kevin-the-llm/kevin-app/compare/v0.7.0...v0.7.1) (2026-12-25)
 
 
