@@ -94,6 +94,24 @@ class DemoApi extends Api {
     ),
   ];
 
+  final _memories = <SavedMemory>[
+    SavedMemory(
+      'm1',
+      'Soccer practice moved to Tuesdays',
+      source: 'text',
+      waits: true,
+    ),
+    SavedMemory('m2', 'The sleeping bag is at Grandma\'s house'),
+  ];
+  final _reminders = <Reminder>[
+    Reminder(
+      'r1',
+      DateTime.now().add(const Duration(days: 1)),
+      'Camping is at 4 PM today. Do you have your tent and sleeping bag?',
+      source: 'calendar',
+    ),
+  ];
+  final _switches = <String, bool>{'chat': true};
   final _mutedWords = <String>['football'];
   QuietHours _quietHours = const QuietHours(22, 7, own: false);
   WeatherPlace _weatherPlace = const WeatherPlace(null);
@@ -219,7 +237,44 @@ class DemoApi extends Api {
   }
 
   @override
-  Future<List<Reminder>> reminders() async => const [];
+  Future<List<Reminder>> reminders() async => [..._reminders];
+
+  @override
+  Future<void> undoReminder(String id) async {
+    _reminders.removeWhere((reminder) => reminder.id == id);
+  }
+
+  @override
+  Future<Map<String, bool>> memorySwitches() async => {..._switches};
+
+  @override
+  Future<Map<String, bool>> setMemorySwitch(String source, bool on) async {
+    _switches[source] = on;
+    return {..._switches};
+  }
+
+  @override
+  Future<List<SavedMemory>> memories() async => [..._memories];
+
+  @override
+  Future<void> answerMemory(String name, bool keep) async {
+    final index = _memories.indexWhere((memory) => memory.name == name);
+    if (index < 0) return;
+    final memory = _memories.removeAt(index);
+    if (!keep) return;
+    _memories.insert(
+      index,
+      SavedMemory(name, memory.content, source: memory.source),
+    );
+  }
+
+  @override
+  Future<void> deleteMemory(String name) async {
+    _memories.removeWhere((memory) => memory.name == name);
+  }
+
+  @override
+  Future<List<HeldItem>> heldItems() async => const [];
 
   @override
   Future<dynamic> pushLogin() async => null;

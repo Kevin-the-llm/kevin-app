@@ -2,7 +2,7 @@
 // looks: light or dark, and the size of the text.
 //
 // The page has, from top to bottom: reading answers out loud, the look,
-// nudges on this phone and the muted words, the camera and the microphone,
+// nudges on this phone and the muted words, Kevin's memory, the camera and the microphone,
 // "Hey Kevin", voices, the account with the
 // server address and Sign out, and the app version. Each choice is saved on
 // the phone (store.dart). The muted words live on the server.
@@ -13,6 +13,7 @@ import 'package:kevin_shared_login/kevin_shared_login.dart';
 import 'api.dart';
 import 'demo_api.dart';
 import 'look.dart';
+import 'memory.dart';
 import 'nudges.dart';
 import 'reminders.dart';
 import 'shared_login.dart';
@@ -173,6 +174,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// Goes up to drop a Listen sample that has not played yet.
   int _sample = 0;
 
+  /// True when Kevin may remember what this person writes to him. Null when
+  /// the server has no inbox: then the page shows nothing about it.
+  bool? remembers;
+  String? remembersTrouble;
+  bool remembersBusy = false;
+
   /// Null while the weather place loads.
   WeatherPlace? place;
   String? placeTrouble;
@@ -217,6 +224,37 @@ class _SettingsScreenState extends State<SettingsScreen>
     _loadQuiet();
     _loadPlace();
     _loadVoices();
+    _loadRemembers();
+  }
+
+  Future<void> _loadRemembers() async {
+    try {
+      final switches = await widget.api.memorySwitches();
+      if (mounted) setState(() => remembers = switches[chatSource]);
+    } catch (_) {
+      // An older server. A lost login shows with the other parts.
+    }
+  }
+
+  Future<void> _setRemembers(bool on) async {
+    if (remembersBusy) return;
+    setState(() => remembersBusy = true);
+    try {
+      final switches = await widget.api.setMemorySwitch(chatSource, on);
+      if (!mounted) return;
+      setState(() {
+        remembers = switches[chatSource];
+        remembersTrouble = null;
+      });
+    } on SignedOut {
+      _signedOut();
+    } catch (_) {
+      if (mounted) {
+        setState(() => remembersTrouble = 'That was not saved. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => remembersBusy = false);
+    }
   }
 
   /// Back from the phone's settings: Kevin may be the assistant now.
@@ -647,6 +685,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   _talkCard(),
                   _lookCard(),
                   _nudgesCard(),
+                  if (remembers != null) _memoryCard(remembers!),
                   if (!ownersOnly) _placeCard(),
                   _partsCard(),
                   if (canHearWakeWord) _wakeWordCard(),
@@ -796,6 +835,37 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
   }
+
+  /// The switch for this app's part of Kevin's memory, and what is in it.
+  Widget _memoryCard(bool on) => SoftCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _onCard(
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text("Kevin's memory"),
+            subtitle: const Text(
+              'Kevin remembers what you write to him here, and reminds you '
+              'of what your plans need. "Remember this" works with it off.',
+            ),
+            value: on,
+            onChanged: remembersBusy ? null : _setRemembers,
+          ),
+        ),
+        if (remembersTrouble != null) Text(remembersTrouble!),
+        TextButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  MemoryScreen(api: widget.api, onSignedOut: _signedOut),
+            ),
+          ),
+          child: const Text('What Kevin remembers'),
+        ),
+      ],
+    ),
+  );
 
   /// The muted words, and a tap to allow one again.
   List<Widget> _mutedPart(List<String>? words) {
