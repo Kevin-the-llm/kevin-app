@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.10.0...v0.11.0) (2026-12-27)
+
+
+### Features
+
+* add and change what Kevin remembers ([#49](https://github.com/Kevin-the-llm/kevin-app/issues/49)) ([91d56d6](https://github.com/Kevin-the-llm/kevin-app/commit/91d56d6506bb82c06bde28f01de7ebfa9b6b1aeb))
+* Kevin asks in a notification before he remembers something important ([#56](https://github.com/Kevin-the-llm/kevin-app/issues/56)) ([c92237e](https://github.com/Kevin-the-llm/kevin-app/commit/c92237eea9a5731ab224fcc1a975e30d309d47de))
+* tell Kevin that a reminder was not useful ([#50](https://github.com/Kevin-the-llm/kevin-app/issues/50)) ([292f93e](https://github.com/Kevin-the-llm/kevin-app/commit/292f93eaea02d5d238b1304e8a6b960fedddccd8))
+
 ## [0.10.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.9.0...v0.10.0) (2026-12-26)
 
 
