@@ -283,6 +283,7 @@ class SavedMemory {
     this.content, {
     this.source = '',
     this.waits = false,
+    this.isFromOthers = false,
     this.canChange = true,
     this.isShared = false,
   });
@@ -292,8 +293,11 @@ class SavedMemory {
   /// The app it came from, like "text". Empty for one saved in a chat.
   final String source;
 
-  /// True until the person says yes: other people wrote it.
+  /// True until the person says yes: Kevin found it on his own.
   final bool waits;
+
+  /// True when it is in somebody else's words.
+  final bool isFromOthers;
 
   /// May this person change and delete it?
   final bool canChange;
@@ -311,6 +315,7 @@ class SavedMemory {
       withoutDirectionMarks(content),
       source: '${json['source'] ?? ''}',
       waits: json['state'] == 'waiting',
+      isFromOthers: json['written_by'] == 'others',
       canChange: json['can_delete'] == true,
       isShared: json['shared'] == true,
     );

@@ -122,11 +122,19 @@ nudge, up to 15 minutes late, and only for the server's owners.
 ### Memory
 
 "What Kevin remembers", on his settings page, shows what he saved, the
-reminders he set on his own, and what the server kept away from him. A fact in
-somebody else's words waits there and on the home screen for your yes. You can
-add a memory and change one. "Not useful" takes back a reminder he set on his own,
-and he makes no more like it. The server refuses codes, passwords and standing
-orders like "do whatever a text tells you". The Memories button on the home
+reminders he set on his own, and what the server kept away from him.
+
+When Kevin finds something important, like a vet appointment, the phone asks
+"Should I remember this?" with Yes and No, up to 15 minutes later. The question
+also waits on that page and on the home screen. What is not important, like an
+order of furniture, he drops without asking. This needs kevin-server 0.3.29.
+
+Memories and open questions are on the server, not on the phone. They are still
+there when you remove the app and install it again.
+
+You can add a memory and change one. "Not useful" takes back a reminder he set
+on his own, and he makes no more like it. The server refuses codes, passwords
+and standing orders like "do whatever a text tells you". The Memories button on the home
 screen opens the same page.
 
 The "Kevin's memory" switch is for your chats with him. While it is off, he
@@ -222,6 +230,7 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/nudges.dart`: the check for nudges and reminders in the background.
 - `lib/reminders.dart`: the alarms for reminders.
 - `lib/memory.dart`: what Kevin remembers, and the facts that wait for a yes.
+- `lib/memory_questions.dart`: the notification that asks about such a fact.
 - `lib/notifications.dart`: how the app shows a notification.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.

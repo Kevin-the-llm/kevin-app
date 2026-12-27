@@ -100,6 +100,7 @@ class DemoApi extends Api {
       'Soccer practice moved to Tuesdays',
       source: 'text',
       waits: true,
+      isFromOthers: true,
     ),
     SavedMemory('m2', 'The sleeping bag is at Grandma\'s house'),
   ];

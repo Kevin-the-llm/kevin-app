@@ -4,7 +4,7 @@
 //   questions   "May I read example.com for you?" with Yes and No.
 //               They are asked here and never in the chat, so Kevin cannot
 //               answer his own question.
-//   memories    a fact from other people's words, with Yes and No
+//   memories    an important fact Kevin found, with Yes and No
 //   news        nudges and things an errand found, from the last day
 //
 // There is no tab bar. Three buttons at the top open the chats, the errands
@@ -18,6 +18,7 @@ import 'api.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
 import 'memory.dart';
+import 'memory_questions.dart';
 import 'settings.dart';
 import 'stage.dart';
 
@@ -110,6 +111,8 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.visible) {
       unawaited(_loadWeather());
+      // One may be answered by now, in its notification.
+      unawaited(_loadWaiting());
     }
   }
 
@@ -173,6 +176,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   Future<void> _answerMemory(SavedMemory memory, bool keep) async {
     try {
       await widget.api.answerMemory(memory.name, keep);
+      await closeQuestion(memory.name);
     } on SignedOut {
       widget.onSignedOut();
       return;

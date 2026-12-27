@@ -802,7 +802,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               contentPadding: EdgeInsets.zero,
               title: const Text('Nudges and reminders'),
               subtitle: const Text(
-                'On this phone: what you asked for, and short nudges.',
+                'On this phone: what you asked for, short nudges, and '
+                'memories to check.',
               ),
               value: nudgesOn,
               onChanged: _setNudges,
@@ -846,8 +847,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             contentPadding: EdgeInsets.zero,
             title: const Text("Kevin's memory"),
             subtitle: const Text(
-              'Kevin remembers what you write to him here, and reminds you '
-              'of what your plans need. "Remember this" works with it off.',
+              'Kevin asks if he should remember important things you write to '
+              'him here, and reminds you of what your plans need. "Remember '
+              'this" works with it off.',
             ),
             value: on,
             onChanged: remembersBusy ? null : _setRemembers,
