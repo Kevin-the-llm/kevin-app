@@ -283,6 +283,7 @@ class SavedMemory {
     this.content, {
     this.source = '',
     this.waits = false,
+    this.isFromOthers = false,
     this.canChange = true,
     this.isShared = false,
   });
@@ -292,8 +293,11 @@ class SavedMemory {
   /// The app it came from, like "text". Empty for one saved in a chat.
   final String source;
 
-  /// True until the person says yes: other people wrote it.
+  /// True until the person says yes: Kevin found it on his own.
   final bool waits;
+
+  /// True when it is in somebody else's words.
+  final bool isFromOthers;
 
   /// May this person change and delete it?
   final bool canChange;
@@ -306,11 +310,15 @@ class SavedMemory {
     if (json is! Map) return null;
     final name = json['name'], content = json['content'];
     if (name is! String || content is! String) return null;
+    final waits = json['state'] == 'waiting';
+    // With no writer named, a question warns that the words can be a stranger's.
+    final writer = json['written_by'] ?? (waits ? 'others' : 'person');
     return SavedMemory(
       name,
       withoutDirectionMarks(content),
       source: '${json['source'] ?? ''}',
-      waits: json['state'] == 'waiting',
+      waits: waits,
+      isFromOthers: writer == 'others',
       canChange: json['can_delete'] == true,
       isShared: json['shared'] == true,
     );

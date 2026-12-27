@@ -136,6 +136,10 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <!-- Yes and No in "Should I remember this?" (lib/memory_questions.dart). -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false"/>
         <!-- Kevin on the home screen (KevinWidget.kt): the bar and the
              square. They show no data; a tap opens the app or the panel. -->
         <receiver

@@ -1,6 +1,6 @@
 // "What Kevin remembers": what the home server keeps for this person.
 //
-//   Waiting    facts from other people's words. Kevin uses one only after a yes
+//   Waiting    important facts Kevin found. He uses one only after a yes
 //   Reminders  what Kevin set on his own, from what he read, also those that
 //              just rang. "Not useful" takes one back and stops others like it
 //   Saved      what he remembers. The person can add, change and delete them
@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'look.dart';
+import 'memory_questions.dart';
 import 'reminders.dart';
 import 'store.dart';
 
@@ -56,7 +57,9 @@ class WaitingMemoryCard extends StatelessWidget {
           if (where.isNotEmpty) ...[
             const SizedBox(height: 3),
             Text(
-              '$where, in somebody else\'s words.',
+              memory.isFromOthers
+                  ? '$where, in somebody else\'s words.'
+                  : where,
               style: text.bodySmall?.copyWith(color: k.soft),
             ),
           ],
@@ -360,8 +363,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
       for (final memory in waiting)
         WaitingMemoryCard(
           memory,
-          onAnswer: (keep) =>
-              _act(() => widget.api.answerMemory(memory.name, keep)),
+          onAnswer: (keep) => _act(() async {
+            await widget.api.answerMemory(memory.name, keep);
+            await closeQuestion(memory.name);
+          }),
         ),
       if (reminders.isNotEmpty) _title('Reminders Kevin set on his own'),
       for (final reminder in reminders)

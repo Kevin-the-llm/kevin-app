@@ -23,6 +23,7 @@ class Store {
   static const _nudgesOff = 'nudges-off';
   static const _reminders = 'reminders-seen';
   static const _notUseful = 'reminders-not-useful';
+  static const _askedMemories = 'memories-asked';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
 
   static Future<String?> server() => _s.read(key: _server);
@@ -261,6 +262,15 @@ class Store {
 
   static Future<void> setNotUseful(Set<String> ids) =>
       _writeOrSkip(_notUseful, ids.join(','));
+
+  /// The memories this phone has asked about, by name (memory_questions.dart).
+  static Future<Set<String>> askedMemories() async {
+    final names = await _s.read(key: _askedMemories) ?? '';
+    return names.split(',').where((name) => name.isNotEmpty).toSet();
+  }
+
+  static Future<void> setAskedMemories(Set<String> names) =>
+      _s.write(key: _askedMemories, value: names.join(','));
 
   static Future<void> setPushSeen(Map<String, String> v) =>
       _s.write(key: _seen, value: jsonEncode(v));
