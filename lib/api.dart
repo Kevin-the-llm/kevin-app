@@ -310,12 +310,15 @@ class SavedMemory {
     if (json is! Map) return null;
     final name = json['name'], content = json['content'];
     if (name is! String || content is! String) return null;
+    final waits = json['state'] == 'waiting';
+    // With no writer named, a question warns that the words can be a stranger's.
+    final writer = json['written_by'] ?? (waits ? 'others' : 'person');
     return SavedMemory(
       name,
       withoutDirectionMarks(content),
       source: '${json['source'] ?? ''}',
-      waits: json['state'] == 'waiting',
-      isFromOthers: json['written_by'] == 'others',
+      waits: waits,
+      isFromOthers: writer == 'others',
       canChange: json['can_delete'] == true,
       isShared: json['shared'] == true,
     );

@@ -73,5 +73,8 @@ void main() {
     expect(fromOthers!.isFromOthers, isTrue);
     final fromPerson = SavedMemory.from({...json, 'written_by': 'person'});
     expect(fromPerson!.isFromOthers, isFalse);
+    expect(SavedMemory.from(json)!.isFromOthers, isTrue);
+    final savedJson = {...json, 'state': 'saved'};
+    expect(SavedMemory.from(savedJson)!.isFromOthers, isFalse);
   });
 }
