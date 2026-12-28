@@ -1,4 +1,7 @@
 // Does what Kevin proposed, in Kevin Calendar, with this person's own login.
+import 'dart:async';
+import 'dart:io';
+
 import 'api.dart';
 import 'music.dart';
 import 'proposal.dart';
@@ -106,23 +109,35 @@ Future<void> addEvent(
   Proposal proposal,
   TargetCalendar calendar,
 ) async {
+  // Built first: words that make no event must not claim the proposal.
+  final body = newEventBody(proposal, calendar);
   await api.moveProposal(proposal.id, 'doing');
   proposalChanges.value++;
   try {
     await api.calendar(
       'POST',
       '/v1/events',
-      body: newEventBody(proposal, calendar),
+      body: body,
       idempotencyKey: proposal.id,
     );
   } on ApiError catch (problem) {
-    final why = {'why': problem.message};
-    await api.moveProposal(proposal.id, 'failed', result: why);
-    proposalChanges.value++;
-    return;
+    return _failed(api, proposal, problem.message);
+  } on IOException {
+    return _failed(api, proposal, _noAnswer);
+  } on TimeoutException {
+    return _failed(api, proposal, _noAnswer);
   }
   final result = {'event_id': proposal.id, 'calendar': calendar.name};
   await api.moveProposal(proposal.id, 'done', result: result);
+  proposalChanges.value++;
+}
+
+/// The event may have arrived. Another try cannot add it twice.
+const _noAnswer =
+    'Your calendar did not answer. Try again, or look if it is there.';
+
+Future<void> _failed(Api api, Proposal proposal, String why) async {
+  await api.moveProposal(proposal.id, 'failed', result: {'why': why});
   proposalChanges.value++;
 }
 

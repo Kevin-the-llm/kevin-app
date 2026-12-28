@@ -1,5 +1,6 @@
 // The card of something Kevin wants to do, and when the app does it.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
@@ -32,6 +33,8 @@ class ProposalApi extends FakeApi {
   String state = 'open';
   String kind = 'event_add';
   Map<String, dynamic> result = const {};
+  Map<String, dynamic> content = dentist;
+  bool calendarBreaksOff = false;
   bool isShared = false, calendarIsDown = false, isTakenByAnotherPhone = false;
 
   /// When set, adding the event waits for it.
@@ -65,7 +68,7 @@ class ProposalApi extends FakeApi {
     id: id,
     kind: kind,
     state: state,
-    content: dentist,
+    content: content,
     result: result,
   );
 
@@ -128,6 +131,7 @@ class ProposalApi extends FakeApi {
         };
       case '/v1/events':
         await addGate?.future;
+        if (calendarBreaksOff) throw const SocketException('Broken off.');
         added.add(body);
         return {'id': id};
     }
@@ -245,6 +249,27 @@ void main() {
     await settle(t);
     expect(api.deleted, ['/v1/events/$id']);
     expect(tag(t), 'Taken back');
+  });
+
+  testWidgets('a calendar that breaks off can be tried again', (t) async {
+    api.calendarBreaksOff = true;
+    await t.pumpWidget(cardOf(api));
+    await settle(t);
+    await t.tap(find.text('Add it'));
+    await settle(t);
+    expect(api.state, 'failed');
+    expect(buttons(t), ['Try again', 'No']);
+    api.calendarBreaksOff = false;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(tag(t), 'Added to Personal');
+  });
+
+  test('words that make no event do not claim the proposal', () async {
+    api.content = {...dentist, 'start': 'soon'};
+    await actAtOnce(api, [id]);
+    expect(api.state, 'open');
+    expect(api.added, isEmpty);
   });
 
   testWidgets('No adds nothing', (t) async {
