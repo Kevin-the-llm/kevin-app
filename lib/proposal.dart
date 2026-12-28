@@ -27,7 +27,10 @@ class Proposal {
   final Map<String, dynamic> result;
 
   /// False for a kind that a newer server knows and this app does not.
-  bool get canShow => kind == 'event_add';
+  bool get canShow => kind == 'event_add' || isEventChange;
+
+  /// True for a move or a delete.
+  bool get isEventChange => kind == 'event_move' || kind == 'event_delete';
 
   /// Null when a part is missing.
   static Proposal? from(dynamic json) {

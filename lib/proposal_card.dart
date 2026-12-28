@@ -5,7 +5,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'act_at_once.dart';
 import 'api.dart';
+import 'event_change_card.dart';
+import 'event_changes.dart';
+import 'event_time.dart';
 import 'look.dart';
 import 'music.dart';
 import 'proposal.dart';
@@ -59,7 +63,8 @@ class _ProposalCardState extends State<ProposalCard> {
     final isOpen = found.state == 'open';
     // Kevin may be about to do it. Do not ask before that is known.
     if (isOpen && actingAtOnce.contains(found.id)) return;
-    final foundTarget = isOpen ? await _findTarget() : null;
+    final asksToAdd = isOpen && found.kind == 'event_add';
+    final foundTarget = asksToAdd ? await _findTarget() : null;
     if (!mounted || thisLoad != _loads) return;
     setState(() {
       proposal = found;
@@ -84,6 +89,8 @@ class _ProposalCardState extends State<ProposalCard> {
         return;
       }
       await action();
+    } on CannotChange catch (problem) {
+      _say(problem.why);
     } on ApiError catch (problem) {
       // A 409: another phone was first, or the first try may still run.
       _say(
@@ -125,6 +132,16 @@ class _ProposalCardState extends State<ProposalCard> {
   Widget build(BuildContext context) {
     final shown = proposal;
     if (shown == null || !shown.canShow) return const SizedBox.shrink();
+    if (shown.isEventChange) {
+      return EventChangeCard(
+        widget.api,
+        shown,
+        act: _act,
+        isBusy: busy,
+        onDrop: _drop,
+        onPeach: widget.onPeach,
+      );
+    }
     final k = KevinColors.of(context);
     final text = Theme.of(context).textTheme;
     final place = '${shown.content['location'] ?? ''}';
@@ -209,29 +226,3 @@ class _ProposalCardState extends State<ProposalCard> {
         child: PushButton(label, primary: primary, onTap: onTap),
       );
 }
-
-/// The day and the time of an event: "Tue, Jan 5, 3:00 PM to 4:00 PM".
-String eventTime(BuildContext context, Map<String, dynamic> content) {
-  final start = '${content['start']}';
-  final end = content['end'] as String?;
-  final isAllDay = content['all_day'] == true;
-  final first = isAllDay
-      ? '${_day(context, start)}, all day'
-      : '${_day(context, start)}, ${_time(context, start)}';
-  if (end == null || end == start) return first;
-  if (isAllDay) {
-    return '${_day(context, start)} to ${_day(context, end)}, all day';
-  }
-  final endsSameDay = end.substring(0, 10) == start.substring(0, 10);
-  if (endsSameDay) return '$first to ${_time(context, end)}';
-  return '$first to ${_day(context, end)}, ${_time(context, end)}';
-}
-
-/// The day of a clock time, such as "Tue, Jan 5".
-String _day(BuildContext context, String clockTime) =>
-    MaterialLocalizations.of(context)
-        .formatMediumDate(DateTime.parse(clockTime));
-
-String _time(BuildContext context, String clockTime) =>
-    // Read as UTC, so the phone's own clock change cannot move the hour.
-    phoneTime(context, TimeOfDay.fromDateTime(DateTime.parse('${clockTime}Z')));

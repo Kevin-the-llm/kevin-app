@@ -21,6 +21,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:record/record.dart';
 
+import 'act_at_once.dart';
 import 'api.dart';
 import 'app_card.dart';
 import 'app_card_view.dart';
@@ -30,7 +31,6 @@ import 'live_eye.dart';
 import 'music.dart';
 import 'look.dart';
 import 'photo.dart';
-import 'proposal_actions.dart';
 import 'proposal_card.dart';
 import 'reminders.dart';
 import 'settings.dart';

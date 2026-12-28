@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'api.dart';
-import 'music.dart';
 import 'proposal.dart';
 
 /// Where a new event goes, and whether other people would see it.
@@ -45,6 +44,12 @@ bool isOnlyMine(Map<String, dynamic> calendar, dynamic shares) {
   return shares['everyone'] == null && people is List && people.length == 1;
 }
 
+/// Who has [calendar]. Null when it is not this person's own.
+Future<dynamic> readShares(Api api, Map<String, dynamic> calendar) async {
+  if (calendar['role'] != 'owner') return null;
+  return api.calendar('GET', '/v1/calendars/${calendar['id']}/shares');
+}
+
 Future<TargetCalendar> findTargetCalendar(Api api) async {
   final list = await api.calendar('GET', '/v1/calendars');
   final calendars = list is Map ? list['calendars'] : null;
@@ -55,16 +60,12 @@ Future<TargetCalendar> findTargetCalendar(Api api) async {
   final settings = await api.calendar('GET', '/v1/settings');
   if (settings is! Map) throw ApiError(502, 'The calendar sent no settings.');
   final id = calendar['id'] as String;
-  dynamic shares;
-  if (calendar['role'] == 'owner') {
-    shares = await api.calendar('GET', '/v1/calendars/$id/shares');
-  }
   return TargetCalendar(
     id: id,
     name: '${calendar['name']}',
     timeZone: '${settings['time_zone']}',
     eventMinutes: settings['event_length_minutes'] as int,
-    isOnlyMine: isOnlyMine(calendar, shares),
+    isOnlyMine: isOnlyMine(calendar, await readShares(api, calendar)),
   );
 }
 
@@ -121,23 +122,27 @@ Future<void> addEvent(
       idempotencyKey: proposal.id,
     );
   } on ApiError catch (problem) {
-    return _failed(api, proposal, problem.message);
+    return failProposal(api, proposal, {'why': problem.message});
   } on IOException {
-    return _failed(api, proposal, _noAnswer);
+    return failProposal(api, proposal, {'why': noAnswer});
   } on TimeoutException {
-    return _failed(api, proposal, _noAnswer);
+    return failProposal(api, proposal, {'why': noAnswer});
   }
   final result = {'event_id': proposal.id, 'calendar': calendar.name};
   await api.moveProposal(proposal.id, 'done', result: result);
   proposalChanges.value++;
 }
 
-/// The event may have arrived. Another try cannot add it twice.
-const _noAnswer =
+/// The change may have arrived. Another try cannot do it twice.
+const noAnswer =
     'Your calendar did not answer. Try again, or look if it is there.';
 
-Future<void> _failed(Api api, Proposal proposal, String why) async {
-  await api.moveProposal(proposal.id, 'failed', result: {'why': why});
+Future<void> failProposal(
+  Api api,
+  Proposal proposal,
+  Map<String, dynamic> result,
+) async {
+  await api.moveProposal(proposal.id, 'failed', result: result);
   proposalChanges.value++;
 }
 
@@ -146,27 +151,4 @@ Future<void> undoAddEvent(Api api, Proposal proposal) async {
   await api.calendar('DELETE', '/v1/events/${proposal.result['event_id']}');
   await api.moveProposal(proposal.id, 'undone');
   proposalChanges.value++;
-}
-
-/// The proposals that [actAtOnce] still looks at.
-final actingAtOnce = <String>{};
-
-/// After a new answer: does at once what only this person will see. The rest
-/// stays open, and its card asks. Never throws: the card shows the state.
-Future<void> actAtOnce(Api api, List<String> ids) async {
-  actingAtOnce.addAll(ids);
-  for (final id in ids) {
-    try {
-      final proposal = await api.proposal(id);
-      if (proposal.kind != 'event_add' || proposal.state != 'open') continue;
-      final calendar = await findTargetCalendar(api);
-      if (!calendar.isOnlyMine || await phoneLocked()) continue;
-      await addEvent(api, proposal, calendar);
-    } catch (_) {
-      // The card asks, or offers another try.
-    } finally {
-      actingAtOnce.remove(id);
-      proposalChanges.value++;
-    }
-  }
 }
