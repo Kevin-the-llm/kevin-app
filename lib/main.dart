@@ -32,6 +32,8 @@ import 'look.dart';
 import 'memory.dart';
 import 'nudges.dart';
 import 'picture.dart';
+import 'proposal_actions.dart';
+import 'proposal_card.dart';
 import 'reminders.dart';
 import 'report.dart';
 import 'settings.dart';
@@ -1218,6 +1220,8 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       // Read out loud and music only for the answer that came in just now.
       final last = messages.isEmpty ? null : messages.last;
       if (last != null && !last.fromUser && last.id != before) {
+        // Only here: opening an old chat must never act.
+        unawaited(actAtOnce(widget.api, last.proposals));
         unawaited(_afterAnswer(last));
       }
       unawaited(_sort());
@@ -1853,6 +1857,8 @@ class _Bubble extends StatelessWidget {
                   for (final a in message.apps) AppCardView(a),
                   if (message.weather != null)
                     WeatherCardView(message.weather!),
+                  for (final id in message.proposals)
+                    ProposalCard(api, id, key: ValueKey(id)),
                   if (message.text.isNotEmpty)
                     // Kevin writes Markdown (lists, bold, code).
                     // Pictures in the text are not loaded: a picture address

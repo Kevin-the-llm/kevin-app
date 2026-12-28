@@ -119,6 +119,19 @@ back for a few minutes or more.
 This needs kevin-server 0.3.17. With an older server a reminder comes as a
 nudge, up to 15 minutes late, and only for the server's owners.
 
+### Events Kevin adds
+
+Say "Add the dentist on Tuesday at 3" and Kevin adds it to your own calendar in
+Kevin Calendar. A card in the chat shows what he added, with Undo.
+
+When other people see that calendar, he asks first: the card says so, and nothing
+is added until you tap "Add it". Cards that wait are also on the home screen. A
+"yes" in the chat does not count. The app adds the event with your own login, never
+while the phone is locked.
+
+This needs kevin-server 0.3.30, with your address in `CALENDAR_ACTION_PEOPLE`,
+and Kevin Calendar.
+
 ### Memory
 
 "What Kevin remembers", on his settings page, shows what he saved, the
@@ -231,6 +244,9 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/reminders.dart`: the alarms for reminders.
 - `lib/memory.dart`: what Kevin remembers, and the facts that wait for a yes.
 - `lib/memory_questions.dart`: the notification that asks about such a fact.
+- `lib/proposal.dart`: something Kevin wants to do, as the server keeps it.
+- `lib/proposal_actions.dart`: does it in Kevin Calendar.
+- `lib/proposal_card.dart`: the card that shows it, with its buttons.
 - `lib/notifications.dart`: how the app shows a notification.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.

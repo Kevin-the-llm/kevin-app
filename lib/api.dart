@@ -12,6 +12,7 @@ import 'app_card.dart';
 import 'borrowed_login.dart';
 import 'music.dart';
 import 'photo.dart';
+import 'proposal.dart';
 import 'weather_card.dart';
 
 import 'dart:math';
@@ -106,6 +107,7 @@ class Message {
     this.music = const [],
     this.apps = const [],
     this.weather,
+    this.proposals = const [],
   });
   final String id;
   final bool fromUser;
@@ -127,6 +129,9 @@ class Message {
   /// The weather card, from the tool output (weather_card.dart).
   final WeatherCard? weather;
 
+  /// The ids of what Kevin wants to do (proposal.dart).
+  final List<String> proposals;
+
   // The exact form of a clip's address, and any text that looks like a link
   // to one (the model sometimes changes a letter when it copies the link).
   static final _clip = RegExp(r'/videos/[0-9a-f]{32}/kevin_\d{5}_\.mp4');
@@ -141,6 +146,7 @@ class Message {
     final music = <MusicStep>[];
     final apps = <AppCard>[];
     WeatherCard? weather;
+    final proposals = <String>[];
     for (final part in (m['content'] as List? ?? const [])) {
       if (part is! Map) continue;
       if (part['type'] == 'text') {
@@ -193,6 +199,10 @@ class Message {
           // As above: a card only from the weather tool. The last one wins,
           // because a first look can be for the wrong day.
           if (tool == weatherTool) weather = weatherCard(out) ?? weather;
+          if (name.endsWith('_mcp_errands') && proposalTools.contains(tool)) {
+            final id = proposalId(out);
+            if (id != null) proposals.add(id);
+          }
         }
       }
     }
@@ -238,6 +248,7 @@ class Message {
       music: m['isCreatedByUser'] == true ? const [] : music,
       apps: m['isCreatedByUser'] == true ? const [] : apps,
       weather: m['isCreatedByUser'] == true ? null : weather,
+      proposals: m['isCreatedByUser'] == true ? const [] : proposals,
     );
   }
 }
@@ -484,8 +495,10 @@ class Api {
     this.runAlone,
     this.borrowedLogin,
     String? errands,
+    String? calendar,
   }) : base = base.replaceAll(RegExp(r'/+$'), ''),
-       _errandsBase = errands;
+       _errandsBase = errands,
+       _calendarBase = calendar;
 
   final String base;
   String? refreshCookie;
@@ -530,6 +543,7 @@ class Api {
     bool auth = true,
     String? cookie,
     String? at,
+    String? idempotencyKey,
   }) async {
     final req = await _http.openUrl(method, Uri.parse('${at ?? base}$path'));
     req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
@@ -538,6 +552,9 @@ class Api {
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
     }
     if (cookie != null) req.headers.set(HttpHeaders.cookieHeader, cookie);
+    if (idempotencyKey != null) {
+      req.headers.set('Idempotency-Key', idempotencyKey);
+    }
     if (body != null) {
       final bytes = utf8.encode(jsonEncode(body));
       req.headers.contentType = ContentType.json;
@@ -569,13 +586,27 @@ class Api {
     String path, {
     Object? body,
     String? at,
+    String? idempotencyKey,
+    bool mayRepeat = false,
   }) async {
     try {
-      return await _raw(method, path, body: body, at: at);
+      return await _raw(
+        method,
+        path,
+        body: body,
+        at: at,
+        idempotencyKey: idempotencyKey,
+      );
     } on IOException {
-      if (method != 'GET') rethrow;
+      if (method != 'GET' && !mayRepeat) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      return _raw(method, path, body: body, at: at);
+      return _raw(
+        method,
+        path,
+        body: body,
+        at: at,
+        idempotencyKey: idempotencyKey,
+      );
     }
   }
 
@@ -753,16 +784,34 @@ class Api {
     String path, {
     Object? body,
     String? at,
+    String? idempotencyKey,
+    ApiError? notAllowed,
+    bool mayRepeat = false,
   }) async {
     if (_token == null) await _refresh();
-    var (status, json, _) = await _again(method, path, body: body, at: at);
+    var (status, json, _) = await _again(
+      method,
+      path,
+      body: body,
+      at: at,
+      idempotencyKey: idempotencyKey,
+      mayRepeat: mayRepeat,
+    );
     if (status == 401) {
       await _refresh();
-      (status, json, _) = await _again(method, path, body: body, at: at);
+      (status, json, _) = await _again(
+        method,
+        path,
+        body: body,
+        at: at,
+        idempotencyKey: idempotencyKey,
+        mayRepeat: mayRepeat,
+      );
     }
     // The renewal worked, so a second 401 from the errand server is not
     // "signed out": the door is not this account's, or the server could
     // not check the login right now.
+    if (status == 401 && notAllowed != null) throw notAllowed;
     if (status == 401 && at != null) throw await _errandRefusal(path);
     if (status == 401) throw SignedOut();
     if (status >= 400) {
@@ -1223,6 +1272,70 @@ class Api {
   /// One call to the errand server, with the login kept fresh.
   Future<dynamic> _errand(String method, String path, {Object? body}) async =>
       _call(method, path, body: body, at: await _errands());
+
+  /// What Kevin wants to do and this person has not answered yet.
+  Future<List<Proposal>> proposals() async {
+    final json = await _errand('GET', '/api/proposals');
+    final found = <Proposal>[];
+    for (final item in (json is List ? json : const [])) {
+      final proposal = Proposal.from(item);
+      if (proposal != null) found.add(proposal);
+    }
+    return found;
+  }
+
+  Future<Proposal> proposal(String id) async =>
+      _readProposal(await _errand('GET', '/api/proposals/$id'));
+
+  /// Tells the errand server what became of it. A 409 means another phone was
+  /// first.
+  Future<Proposal> moveProposal(
+    String id,
+    String state, {
+    Map<String, dynamic>? result,
+  }) async => _readProposal(
+    await _errand(
+      'POST',
+      '/api/proposals/$id',
+      body: {'state': state, 'result': result},
+    ),
+  );
+
+  Proposal _readProposal(dynamic json) {
+    final proposal = Proposal.from(json);
+    if (proposal == null) throw ApiError(502, 'The server sent no proposal.');
+    return proposal;
+  }
+
+  String? _calendarBase;
+
+  /// Kevin Calendar's address, from the chat server's list. Asked once.
+  Future<String> _calendarAddress() async {
+    final known = _calendarBase;
+    if (known != null) return known;
+    final listed = listedAddress(await serverList(), 'calendar');
+    if (listed == null) {
+      throw ApiError(503, 'This Kevin server has no Kevin Calendar.');
+    }
+    return _calendarBase = listed;
+  }
+
+  /// One call to Kevin Calendar with this person's login.
+  Future<dynamic> calendar(
+    String method,
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+  }) async => _call(
+    method,
+    path,
+    body: body,
+    at: await _calendarAddress(),
+    idempotencyKey: idempotencyKey,
+    notAllowed: ApiError(403, 'This account may not use Kevin Calendar.'),
+    // Kevin Calendar knows the key of a write that it has seen.
+    mayRepeat: idempotencyKey != null,
+  );
 
   Future<List<Errand>> errands() async {
     final json = await _errand('GET', '/api/errands');

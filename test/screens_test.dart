@@ -18,6 +18,7 @@ import 'package:kevin/main.dart';
 import 'package:kevin/nudges.dart';
 import 'package:kevin/photo.dart';
 import 'package:kevin/picture.dart';
+import 'package:kevin/proposal.dart';
 import 'package:kevin/settings.dart';
 import 'package:kevin/store.dart';
 import 'package:kevin/today.dart';
@@ -269,6 +270,9 @@ class FakeApi extends Api {
     }
     return false;
   }
+
+  @override
+  Future<List<Proposal>> proposals() async => const [];
 
   final myErrands = <Errand>[
     Errand(
