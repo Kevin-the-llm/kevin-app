@@ -30,6 +30,8 @@ import 'live_eye.dart';
 import 'music.dart';
 import 'look.dart';
 import 'photo.dart';
+import 'proposal_actions.dart';
+import 'proposal_card.dart';
 import 'reminders.dart';
 import 'settings.dart';
 import 'wake_word.dart';
@@ -366,6 +368,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
 
   /// The weather card of Kevin's answer, and of the one on its way.
   WeatherCard? weather, _weather;
+
+  /// What Kevin wants to do, from the shown answer and the one on its way.
+  List<String> proposals = const [], _proposals = const [];
   late String? _chat = widget.conversationId;
   late String? _parent = widget.parentMessageId;
 
@@ -629,6 +634,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         said = '';
         apps = const [];
         weather = null;
+        proposals = const [];
       });
       if (saysGoodbye(words)) return await _bye(turn);
       _show(() => state = VoiceState.thinking);
@@ -644,8 +650,11 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         said = answer;
         apps = _apps;
         weather = _weather;
+        proposals = _proposals;
         state = VoiceState.speaking;
       });
+      // Never before the lock check above.
+      unawaited(actAtOnce(api, _proposals));
       await _speak(answer, turn);
       if (turn != _turn) return;
       // Music fills the room: the phone would hear it as talk. So when music
@@ -750,6 +759,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     _tools = const [];
     _apps = const [];
     _weather = null;
+    _proposals = const [];
   }
 
   /// Asks for the unlock, saying [words], and waits up to a minute. False
@@ -817,6 +827,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         _tools = said.tools;
         _apps = const [];
         _weather = said.weather;
+        _proposals = const [];
         return said.text;
       }
     }
@@ -840,6 +851,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     _tools = last.tools;
     _apps = last.apps;
     _weather = last.weather;
+    _proposals = last.proposals;
     // "Turn on the lights" goes to the Home list (home_chats.dart).
     unawaited(
       sortChat(api, id, all, archived: _archived).then((v) => _archived = v),
@@ -929,6 +941,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       said = '';
       apps = const [];
       weather = null;
+      proposals = const [];
       trouble = '';
     });
     await _listen();
@@ -942,8 +955,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final listening = state == VoiceState.listening;
     final typing = state == VoiceState.typing;
     // The weather card is taller than a store card, and its hours are at the
-    // bottom of it.
-    final cardShare = weather == null ? 0.32 : 0.52;
+    // bottom of it. A proposal has its buttons there.
+    final hasTallCard = weather != null || proposals.isNotEmpty;
+    final cardShare = hasTallCard ? 0.52 : 0.32;
     final kevin = busy
         ? const KevinThinking(size: 140)
         : KevinAvatar(
@@ -1023,7 +1037,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
           // away so the store is in front. The cards scroll inside a
           // limited height, so the box and the buttons below stay on
           // the sheet with several cards or with the keyboard open.
-          if (apps.isNotEmpty || weather != null)
+          if (apps.isNotEmpty || hasTallCard)
             ConstrainedBox(
               // A part of the height that is left above the keyboard.
               constraints: BoxConstraints(
@@ -1048,6 +1062,11 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: WeatherCardView(weather!),
+                      ),
+                    for (final id in proposals)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: ProposalCard(api, id, key: ValueKey(id)),
                       ),
                   ],
                 ),
@@ -1351,13 +1370,17 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
                           ),
                           const SizedBox(height: 8),
                           Text(said, style: text.titleMedium),
-                          if (apps.isNotEmpty || weather != null)
+                          if (apps.isNotEmpty ||
+                              weather != null ||
+                              proposals.isNotEmpty)
                             const SizedBox(height: 10),
                           // The talk ends when the store comes to the front,
                           // as it does when music starts.
                           for (final a in apps)
                             AppCardView(a, onOpened: _close),
                           if (weather != null) WeatherCardView(weather!),
+                          for (final id in proposals)
+                            ProposalCard(api, id, key: ValueKey(id)),
                         ],
                       ),
                     ),

@@ -4,6 +4,7 @@
 //   questions   "May I read example.com for you?" with Yes and No.
 //               They are asked here and never in the chat, so Kevin cannot
 //               answer his own question.
+//   proposals   something Kevin wants to do, with a card to say yes or no
 //   memories    an important fact Kevin found, with Yes and No
 //   news        nudges and things an errand found, from the last day
 //
@@ -19,6 +20,8 @@ import 'kevin_avatar.dart';
 import 'look.dart';
 import 'memory.dart';
 import 'memory_questions.dart';
+import 'proposal.dart';
+import 'proposal_card.dart';
 import 'settings.dart';
 import 'stage.dart';
 
@@ -55,6 +58,12 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<Approval> questions = [];
   List<SavedMemory> waiting = [];
 
+  /// What Kevin wants to do and this person has not answered yet.
+  List<Proposal> openProposals = [];
+
+  /// The cards on the screen. One that was just answered stays for its Undo.
+  List<String> proposalCards = [];
+
   /// True once the server shows its memories: an older one has none.
   bool hasMemories = false;
   List<ActivityItem> news = [];
@@ -77,6 +86,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    proposalChanges.removeListener(_proposalsChanged);
     _weatherTimer?.cancel();
     touches.dispose();
     super.dispose();
@@ -86,6 +96,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    proposalChanges.addListener(_proposalsChanged);
     if (widget.visible) load();
     // The home screen can stay open all day: ask for the weather again.
     if (KevinAvatar.live) {
@@ -113,6 +124,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       unawaited(_loadWeather());
       // One may be answered by now, in its notification.
       unawaited(_loadWaiting());
+      unawaited(_loadProposals());
     }
   }
 
@@ -126,6 +138,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     _loads++;
     unawaited(_loadWeather());
     unawaited(_loadWaiting());
+    unawaited(_loadProposals());
     try {
       final q = await widget.api.approvals();
       final e = await widget.api.errands();
@@ -170,6 +183,27 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       });
     } catch (_) {
       // A server without the inbox has none.
+    }
+  }
+
+  /// The cards of answered ones stay until the home screen loads again.
+  Future<void> _proposalsChanged() => _loadProposals(keepAnswered: true);
+
+  /// Every account can have them.
+  Future<void> _loadProposals({bool keepAnswered = false}) async {
+    try {
+      final all = await widget.api.proposals();
+      if (!mounted) return;
+      setState(() {
+        openProposals = all.where((proposal) => proposal.canShow).toList();
+        final cards = keepAnswered ? [...proposalCards] : <String>[];
+        for (final proposal in openProposals) {
+          if (!cards.contains(proposal.id)) cards.add(proposal.id);
+        }
+        proposalCards = cards;
+      });
+    } catch (_) {
+      // An older server has none.
     }
   }
 
@@ -251,7 +285,8 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
 
   String get _summary {
     if (!loaded) return 'One moment...';
-    final n = questions.length + waiting.length + news.length;
+    final n =
+        questions.length + openProposals.length + waiting.length + news.length;
     if (n == 0 && offline) return 'I cannot look for news now.';
     if (n == 0) return 'Nothing waits for you.';
     return 'I have $n ${n == 1 ? 'thing' : 'things'} for you.';
@@ -405,6 +440,13 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                                 ),
                               ],
                             ),
+                          ),
+                        for (final id in proposalCards)
+                          ProposalCard(
+                            widget.api,
+                            id,
+                            key: ValueKey(id),
+                            onPeach: true,
                           ),
                         for (final memory in waiting)
                           WaitingMemoryCard(

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'api.dart';
 import 'photo.dart';
+import 'proposal.dart';
 
 /// What Kevin answers every message in the demo.
 const demoReply =
@@ -220,6 +221,9 @@ class DemoApi extends Api {
 
   @override
   Future<dynamic> serverList() async => null;
+
+  @override
+  Future<List<Proposal>> proposals() async => const [];
 
   @override
   Future<List<Errand>> errands() async => [..._errands];
