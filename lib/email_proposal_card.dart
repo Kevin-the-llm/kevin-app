@@ -210,14 +210,15 @@ class _EmailProposalCardState extends State<EmailProposalCard> {
 
   /// The mailbox it goes out from. A choice only when there are more.
   Widget _from(EmailDraft shown) {
-    if (shown.accounts.length == 1) {
-      return Text('From: ${shown.accounts.first.address}');
+    final mailboxes = shown.connected;
+    if (mailboxes.length == 1) {
+      return Text('From: ${mailboxes.first.address}');
     }
     return DropdownButton<String>(
       value: shown.accountId,
       isExpanded: true,
       items: [
-        for (final account in shown.accounts)
+        for (final account in mailboxes)
           DropdownMenuItem(
             value: account.id,
             child: Text('From: ${account.address}'),

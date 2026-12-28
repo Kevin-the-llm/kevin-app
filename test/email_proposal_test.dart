@@ -50,6 +50,7 @@ void main() {
   late List<Map<String, dynamic>> contacts;
   late List<Map<String, dynamic>> messages;
   late List<String> foundThreads;
+  late String threadAccount;
   late Map<String, dynamic> content;
   var kind = 'email_new';
   var state = 'open';
@@ -89,7 +90,7 @@ void main() {
           ],
         };
       case '/v1/threads/t1':
-        return {'id': 't1', 'account_id': 'a1', 'messages': messages};
+        return {'id': 't1', 'account_id': threadAccount, 'messages': messages};
       case '/v1/kevin/write':
         return {'text': 'Yes, Tuesday works.\u202e'};
       case '/v1/send':
@@ -134,6 +135,7 @@ void main() {
     contacts = [person('Sam Lee', 'sam@example.com')];
     messages = [message('m1', lee), message('m2', me)];
     foundThreads = ['t1'];
+    threadAccount = 'a1';
     emailDrafts.clear();
     phoneLocked = () async => false;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -367,6 +369,19 @@ void main() {
       foundThreads = ['t1'];
       messages = [message('m2', me)];
       await expectLater(prepare(), refusal("can't find"));
+    });
+
+    test('never goes out from a mailbox that the card cannot show', () async {
+      threadAccount = 'a0';
+      await expectLater(prepare(), refusal('not connected'));
+      expect(calls.where((call) => call.$2 == '/v1/kevin/write'), isEmpty);
+    });
+
+    test('knows an own address of a mailbox that is not connected', () async {
+      messages.add(message('m3', person('Ann', 'old@home.example')));
+      final draft = await prepare();
+      expect(draft.answers!.id, 'm1');
+      expect(draft.connected.map((account) => account.id), ['a1']);
     });
 
     test('does not answer spam or phishing', () async {

@@ -29,9 +29,10 @@ class MailPerson {
 
 /// One of the person's own mailboxes.
 class MailAccount {
-  const MailAccount(this.id, this.address);
+  const MailAccount(this.id, this.address, {required this.isConnected});
   final String id;
   final String address;
+  final bool isConnected;
 }
 
 /// An email that a reply answers.
@@ -75,6 +76,7 @@ class EmailDraft {
        subject = TextEditingController(text: subject),
        message = TextEditingController(text: message);
 
+  /// All of the person's mailboxes, also those that cannot send now.
   final List<MailAccount> accounts;
   String accountId;
   final List<MailPerson> contacts;
@@ -94,6 +96,9 @@ class EmailDraft {
   /// What became of it here: "done", "failed" or "unclear". The errand server
   /// may not have heard it when the line broke.
   String? outcome;
+
+  /// The mailboxes that can send it.
+  List<MailAccount> get connected => connectedOnes(accounts);
 
   /// The contact with the address that is in To now.
   MailPerson? get contact {
@@ -169,7 +174,11 @@ EmailPreparation _ready(Proposal proposal, EmailDraft draft) =>
     EmailPreparation(draft: emailDrafts.putIfAbsent(proposal.id, () => draft));
 
 Future<EmailDraft> _newEmail(Api api, Map<String, dynamic> content) async {
-  final accounts = await _connectedAccounts(api);
+  final accounts = await _readAccounts(api);
+  final connected = connectedOnes(accounts);
+  if (connected.isEmpty) {
+    throw const CannotSend('No mailbox is connected in Kevin Email.');
+  }
   final contacts = await _readContacts(api);
   final wanted = '${content['to'] ?? ''}'.trim();
   final fitting = isAddress(wanted)
@@ -177,7 +186,7 @@ Future<EmailDraft> _newEmail(Api api, Map<String, dynamic> content) async {
       : findPeople(contacts, wanted);
   return EmailDraft(
     accounts: accounts,
-    accountId: accounts.first.id,
+    accountId: connected.first.id,
     contacts: contacts,
     to: fitting.length == 1 ? fitting.first.address : '',
     toChoices: fitting.length > 1 ? fitting : const [],
@@ -187,8 +196,15 @@ Future<EmailDraft> _newEmail(Api api, Map<String, dynamic> content) async {
 }
 
 Future<EmailDraft> _reply(Api api, String threadId, String whatToSay) async {
-  final accounts = await _connectedAccounts(api);
+  final accounts = await _readAccounts(api);
   final thread = await _readThread(api, threadId);
+  final accountId = '${thread['account_id']}';
+  // The card must be able to say where the reply goes out from.
+  if (!connectedOnes(accounts).any((account) => account.id == accountId)) {
+    throw const CannotSend(
+      'The mailbox of that email is not connected in Kevin Email.',
+    );
+  }
   final answered = newestFromOthers(thread, accounts);
   final contacts = await _readContacts(api);
   final written = await api.mail(
@@ -198,7 +214,7 @@ Future<EmailDraft> _reply(Api api, String threadId, String whatToSay) async {
   );
   return EmailDraft(
     accounts: accounts,
-    accountId: '${thread['account_id']}',
+    accountId: accountId,
     contacts: contacts,
     to: answered.from.address,
     subject: replySubject(answered.subject),
@@ -211,18 +227,24 @@ Future<EmailDraft> _reply(Api api, String threadId, String whatToSay) async {
 String replySubject(String subject) =>
     subject.toLowerCase().startsWith('re:') ? subject : 'Re: $subject';
 
-Future<List<MailAccount>> _connectedAccounts(Api api) async {
+Future<List<MailAccount>> _readAccounts(Api api) async {
   final answer = await api.mail('GET', '/v1/accounts');
   final accounts = <MailAccount>[];
   for (final account in answer['accounts']) {
-    if (account['status'] != 'connected') continue;
-    accounts.add(MailAccount('${account['id']}', '${account['email']}'));
-  }
-  if (accounts.isEmpty) {
-    throw const CannotSend('No mailbox is connected in Kevin Email.');
+    accounts.add(
+      MailAccount(
+        '${account['id']}',
+        '${account['email']}',
+        isConnected: account['status'] == 'connected',
+      ),
+    );
   }
   return accounts;
 }
+
+/// The mailboxes of [accounts] that can send now.
+List<MailAccount> connectedOnes(List<MailAccount> accounts) =>
+    accounts.where((account) => account.isConnected).toList();
 
 Future<List<MailPerson>> _readContacts(Api api) async {
   final answer = await api.mail('GET', '/v1/contacts');
