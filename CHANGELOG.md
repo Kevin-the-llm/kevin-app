@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.12.0...v0.13.0) (2026-12-28)
+
+
+### Features
+
+* Kevin moves and deletes events in your calendar, with Undo ([#59](https://github.com/Kevin-the-llm/kevin-app/issues/59)) ([b3aa564](https://github.com/Kevin-the-llm/kevin-app/commit/b3aa5644df7692026f200febb28ca57e6d140178))
+
 ## [0.12.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.11.0...v0.12.0) (2026-12-28)
 
 
