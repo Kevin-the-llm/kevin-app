@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.14.0...v0.15.0) (2026-12-28)
+
+
+### Features
+
+* share the login with Kevin Tasks ([#63](https://github.com/Kevin-the-llm/kevin-app/issues/63)) ([646c22f](https://github.com/Kevin-the-llm/kevin-app/commit/646c22f16832e6e5952afb28cebd559d4269c2de))
+
 ## [0.14.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.13.0...v0.14.0) (2026-12-28)
 
 
