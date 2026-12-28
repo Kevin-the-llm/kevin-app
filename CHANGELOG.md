@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.13.0...v0.14.0) (2026-12-28)
+
+
+### Features
+
+* Kevin writes emails, and you send them with one tap ([#61](https://github.com/Kevin-the-llm/kevin-app/issues/61)) ([9fbdd59](https://github.com/Kevin-the-llm/kevin-app/commit/9fbdd594c4036ef0f4be9c406a4d663a6bbcc9ba))
+
 ## [0.13.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.12.0...v0.13.0) (2026-12-28)
 
 
