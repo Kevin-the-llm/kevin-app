@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kevin/act_at_once.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/music.dart';
 import 'package:kevin/proposal_actions.dart';

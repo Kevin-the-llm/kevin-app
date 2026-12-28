@@ -3,13 +3,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kevin/act_at_once.dart';
 import 'package:kevin/api.dart';
+import 'package:kevin/event_time.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/look.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/music.dart';
 import 'package:kevin/proposal.dart';
-import 'package:kevin/proposal_actions.dart';
 import 'package:kevin/proposal_card.dart';
 import 'package:kevin/today.dart';
 import 'package:kevin/voice.dart';
@@ -64,7 +65,7 @@ class ProposalApi extends FakeApi {
     ];
   }
 
-  Proposal get _now => Proposal(
+  Proposal get now => Proposal(
     id: id,
     kind: kind,
     state: state,
@@ -73,10 +74,10 @@ class ProposalApi extends FakeApi {
   );
 
   @override
-  Future<List<Proposal>> proposals() async => state == 'open' ? [_now] : [];
+  Future<List<Proposal>> proposals() async => state == 'open' ? [now] : [];
 
   @override
-  Future<Proposal> proposal(String id) async => _now;
+  Future<Proposal> proposal(String id) async => now;
 
   @override
   Future<Proposal> moveProposal(
@@ -91,7 +92,7 @@ class ProposalApi extends FakeApi {
     }
     this.state = state;
     this.result = result ?? this.result;
-    return _now;
+    return now;
   }
 
   @override
