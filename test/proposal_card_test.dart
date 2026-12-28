@@ -316,7 +316,7 @@ void main() {
   });
 
   testWidgets('a kind that this app does not know shows nothing', (t) async {
-    api.kind = 'email_new';
+    api.kind = 'text_new';
     await t.pumpWidget(cardOf(api));
     await settle(t);
     expect(find.byType(SoftCard), findsNothing);

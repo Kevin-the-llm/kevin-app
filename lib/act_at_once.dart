@@ -8,7 +8,8 @@ import 'proposal_actions.dart';
 /// The proposals that [actAtOnce] still looks at.
 final actingAtOnce = <String>{};
 
-/// Does each one that needs no yes. The rest stays open, and its card asks.
+/// Does each one that needs no yes. The rest stays open, and its card asks. An
+/// email always stays open.
 /// Never throws: the card shows the state.
 Future<void> actAtOnce(Api api, List<String> ids) async {
   actingAtOnce.addAll(ids);
