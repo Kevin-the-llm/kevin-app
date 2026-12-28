@@ -136,6 +136,19 @@ which one. Repeating events are changed in Kevin Calendar itself.
 This needs kevin-server 0.3.30, with your address in `CALENDAR_ACTION_PEOPLE`,
 and Kevin Calendar. Moving and deleting need kevin-server 0.3.31.
 
+### Emails Kevin writes
+
+Say "Write Sam that I'm late" or "Answer Dr. Lee that Tuesday works". A card shows
+the whole email: from whom, to which address, the subject and every word. You can
+change it all, and nothing is sent until you tap Send.
+
+The app sends exactly what the card shows, with your own login in Kevin Email. When
+the line breaks while it goes out, the card says that it may have been sent and has
+no Send button any more, so nobody gets it twice.
+
+This needs kevin-server 0.3.32, with your address in `MAIL_ACTION_PEOPLE`, and Kevin
+Email 0.17.1.
+
 ### Memory
 
 "What Kevin remembers", on his settings page, shows what he saved, the
@@ -254,6 +267,9 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/act_at_once.dart`: what needs no yes, right after a new answer.
 - `lib/event_changes.dart`: finds an event, and moves or deletes it.
 - `lib/event_change_card.dart`: the card for that.
+- `lib/email_proposal.dart`: gets an email ready, and sends it after a tap.
+- `lib/email_proposal_card.dart`: the card for that.
+- `lib/choice_row.dart`: one of several things that fit, on a card.
 - `lib/event_time.dart`: the day and time of an event, in words.
 - `lib/notifications.dart`: how the app shows a notification.
 - `lib/store.dart`: what the app remembers (server address, login cookie).

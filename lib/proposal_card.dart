@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'act_at_once.dart';
 import 'api.dart';
+import 'email_proposal.dart';
+import 'email_proposal_card.dart';
 import 'event_change_card.dart';
 import 'event_changes.dart';
 import 'event_time.dart';
@@ -91,6 +93,8 @@ class _ProposalCardState extends State<ProposalCard> {
       await action();
     } on CannotChange catch (problem) {
       _say(problem.why);
+    } on CannotSend catch (problem) {
+      _say(problem.why);
     } on ApiError catch (problem) {
       // A 409: another phone was first, or the first try may still run.
       _say(
@@ -134,6 +138,16 @@ class _ProposalCardState extends State<ProposalCard> {
     if (shown == null || !shown.canShow) return const SizedBox.shrink();
     if (shown.isEventChange) {
       return EventChangeCard(
+        widget.api,
+        shown,
+        act: _act,
+        isBusy: busy,
+        onDrop: _drop,
+        onPeach: widget.onPeach,
+      );
+    }
+    if (shown.isEmail) {
+      return EmailProposalCard(
         widget.api,
         shown,
         act: _act,

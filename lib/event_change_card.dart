@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'choice_row.dart';
 import 'event_changes.dart';
 import 'event_time.dart';
 import 'look.dart';
@@ -167,36 +168,13 @@ class _EventChangeCardState extends State<EventChangeCard> {
     if (choices.isEmpty) return const [];
     return [
       const Text('Which one?'),
-      for (final event in choices) _choice(event),
-    ];
-  }
-
-  /// One event that fits. A tap picks it.
-  Widget _choice(FoundEvent event) {
-    final text = Theme.of(context).textTheme;
-    final shape = BorderRadius.circular(16);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Material(
-        color: KevinColors.of(context).chip,
-        borderRadius: shape,
-        child: InkWell(
-          borderRadius: shape,
+      for (final event in choices)
+        ChoiceRow(
+          event.title,
+          details: calendarTime(context, event.times),
           onTap: () => _pick(event),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(event.title, style: text.titleMedium),
-                Text(calendarTime(context, event.times), style: text.bodySmall),
-              ],
-            ),
-          ),
         ),
-      ),
-    );
+    ];
   }
 
   /// The small line: which calendar, or why it does not work.

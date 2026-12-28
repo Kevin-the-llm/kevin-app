@@ -27,9 +27,13 @@ const _noParent = '00000000-0000-0000-0000-000000000000';
 const deviceServers = {'music', 'maps', 'clock'};
 
 class ApiError implements Exception {
-  ApiError(this.status, this.message);
+  ApiError(this.status, this.message, {this.hasReason = true});
   final int status;
   final String message;
+
+  /// False when the answer was no JSON. Then it came from something in front of
+  /// the service, and nobody knows what the service did.
+  final bool hasReason;
   @override
   String toString() => message;
 }
@@ -496,9 +500,11 @@ class Api {
     this.borrowedLogin,
     String? errands,
     String? calendar,
+    String? mail,
   }) : base = base.replaceAll(RegExp(r'/+$'), ''),
        _errandsBase = errands,
-       _calendarBase = calendar;
+       _calendarBase = calendar,
+       _mailBase = mail;
 
   final String base;
   String? refreshCookie;
@@ -818,7 +824,11 @@ class Api {
       final why = json is Map
           ? '${json['message'] ?? json['error'] ?? json}'
           : '$json';
-      throw ApiError(status, why.length > 200 ? why.substring(0, 200) : why);
+      throw ApiError(
+        status,
+        why.length > 200 ? why.substring(0, 200) : why,
+        hasReason: json is Map,
+      );
     }
     return json;
   }
@@ -1335,6 +1345,35 @@ class Api {
     notAllowed: ApiError(403, 'This account may not use Kevin Calendar.'),
     // Kevin Calendar knows the key of a write that it has seen.
     mayRepeat: idempotencyKey != null,
+  );
+
+  String? _mailBase;
+
+  /// Kevin Email's address, from the chat server's list. Asked once.
+  Future<String> _mailAddress() async {
+    final known = _mailBase;
+    if (known != null) return known;
+    final listed = listedAddress(await serverList(), 'mail');
+    if (listed == null) {
+      throw ApiError(503, 'This Kevin server has no Kevin Email.');
+    }
+    return _mailBase = listed;
+  }
+
+  /// One call to Kevin Email with this person's login. A write is never
+  /// repeated by itself: an email could go out twice.
+  Future<dynamic> mail(
+    String method,
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+  }) async => _call(
+    method,
+    path,
+    body: body,
+    at: await _mailAddress(),
+    idempotencyKey: idempotencyKey,
+    notAllowed: ApiError(403, 'This account may not use Kevin Email.'),
   );
 
   Future<List<Errand>> errands() async {
