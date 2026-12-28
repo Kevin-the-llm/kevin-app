@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.11.0...v0.12.0) (2026-12-28)
+
+
+### Features
+
+* Kevin adds events to your calendar, with Undo ([#57](https://github.com/Kevin-the-llm/kevin-app/issues/57)) ([9728dcd](https://github.com/Kevin-the-llm/kevin-app/commit/9728dcd3bf32486968dcff9dfaf6fad6b5c1dbf3))
+
 ## [0.11.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.10.0...v0.11.0) (2026-12-27)
 
 
