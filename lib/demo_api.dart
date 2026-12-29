@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'found_task.dart';
 import 'photo.dart';
 import 'proposal.dart';
 
@@ -104,6 +105,14 @@ class DemoApi extends Api {
       isFromOthers: true,
     ),
     SavedMemory('m2', 'The sleeping bag is at Grandma\'s house'),
+  ];
+  final _foundTasks = <FoundTask>[
+    FoundTask(
+      't1',
+      'Send the school form back',
+      day: DateTime(2026, 12, 18),
+      source: 'email',
+    ),
   ];
   final _reminders = <Reminder>[
     Reminder(
@@ -259,6 +268,14 @@ class DemoApi extends Api {
   Future<Map<String, bool>> setMemorySwitch(String source, bool on) async {
     _switches[source] = on;
     return {..._switches};
+  }
+
+  @override
+  Future<List<FoundTask>> foundTasks() async => [..._foundTasks];
+
+  @override
+  Future<void> answerFoundTask(String id, bool keep) async {
+    _foundTasks.removeWhere((task) => task.id == id);
   }
 
   @override

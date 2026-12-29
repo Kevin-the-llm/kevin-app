@@ -16,6 +16,7 @@ import 'notifications.dart';
 import 'reminders.dart' show notificationId;
 import 'shared_login.dart';
 import 'store.dart';
+import 'task_questions.dart' show answerTaskButton, noToTask, yesToTask;
 
 const _channel = AndroidNotificationChannel(
   'memories',
@@ -26,6 +27,7 @@ const _channel = AndroidNotificationChannel(
 
 const _yes = 'remember';
 const _no = 'forget';
+const _answers = {_yes, _no, yesToTask, noToTask};
 
 const _buttons = [
   AndroidNotificationAction(_yes, 'Yes'),
@@ -101,19 +103,25 @@ NotificationDetails questionDetails(String content) => NotificationDetails(
   android: kevinNotification(_channel, content, buttons: _buttons),
 );
 
-/// Runs when the person taps Yes or No, also when the app is closed.
+/// Runs when the person taps Yes or No under a memory or a found task, also
+/// when the app is closed. The phone keeps one such function for the whole app.
 @pragma('vm:entry-point')
 Future<void> answerFromNotification(NotificationResponse response) async {
   final name = response.payload;
   final button = response.actionId;
-  if (name == null || (button != _yes && button != _no)) return;
+  if (name == null || !_answers.contains(button)) return;
   try {
     WidgetsFlutterBinding.ensureInitialized();
     await Store.prepare();
     await loadHomeCa();
     sharedLogin = SharedLogin();
     final api = await savedApi();
-    if (api != null) await sendAnswer(api, name, keep: button == _yes);
+    if (api == null) return;
+    if (button == yesToTask || button == noToTask) {
+      await answerTaskButton(api, name, keep: button == yesToTask);
+    } else {
+      await sendAnswer(api, name, keep: button == _yes);
+    }
   } catch (_) {
     // The question still waits on the server, so it is asked again.
   }

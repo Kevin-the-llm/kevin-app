@@ -7,7 +7,8 @@
 // checks the topic about every 15 minutes, also when the app is closed
 // (Android WorkManager). What is new shows as a normal phone notification.
 // The same check gets the coming reminders (reminders.dart) and the memories
-// that wait for a yes (memory_questions.dart), for every login.
+// and tasks that wait for a yes (memory_questions.dart, task_questions.dart),
+// for every login.
 //
 // When the server cannot be reached, the check finds nothing and tries
 // again later. ntfy keeps messages for 12 hours, so a nudge
@@ -24,6 +25,7 @@ import 'api.dart';
 import 'demo_api.dart';
 import 'home_ca.dart';
 import 'memory_questions.dart';
+import 'task_questions.dart';
 import 'notifications.dart';
 import 'reminders.dart';
 import 'shared_login.dart';
@@ -194,10 +196,12 @@ Future<void> _checkRemindersAndMemories() async {
   if (api == null || !api.hasLogin) {
     await forgetReminders();
     await forgetQuestions();
+    await forgetTaskQuestions();
     return;
   }
   await refreshReminders(api);
   await askAboutMemories(api);
+  await askAboutTasks(api, onButton: answerFromNotification);
 }
 
 bool get _inTest => Platform.environment.containsKey('FLUTTER_TEST');
@@ -261,6 +265,7 @@ Future<void> _stopChecks() async {
   } catch (_) {}
   await forgetReminders();
   await forgetQuestions();
+  await forgetTaskQuestions();
 }
 
 /// True while this account is signed in and wants nudges on this phone.

@@ -173,6 +173,16 @@ saves something only when you ask for it.
 This needs kevin-server 0.3.24 with its `inbox`. Without it the app shows
 nothing about memory.
 
+### Tasks Kevin finds
+
+While "Kevin's memory" is on in an app, Kevin also looks for what you still have to
+do. "I have to call the vet" in a chat with him goes to your list in Kevin Tasks at
+once, and Undo in the Diary takes it back. Something from another person's email or
+text, like "please send the form back", asks "Add this task?" first, on the home
+screen and as a notification. What is about paying never becomes a task that way.
+
+This needs kevin-server 0.3.36 with its `inbox`, and Kevin Tasks.
+
 ### Easy and hard questions
 
 Kevin answers an easy question at once, and thinks first about a hard one,
@@ -261,6 +271,8 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/reminders.dart`: the alarms for reminders.
 - `lib/memory.dart`: what Kevin remembers, and the facts that wait for a yes.
 - `lib/memory_questions.dart`: the notification that asks about such a fact.
+- `lib/found_task.dart`: a task Kevin found, and its card with Yes and No.
+- `lib/task_questions.dart`: the notification that asks about such a task.
 - `lib/proposal.dart`: something Kevin wants to do, as the server keeps it.
 - `lib/proposal_actions.dart`: does it in Kevin Calendar.
 - `lib/proposal_card.dart`: the card that shows it, with its buttons.
