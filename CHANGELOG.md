@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.15.0...v0.16.0) (2026-12-29)
+
+
+### Features
+
+* Kevin asks before he adds a task from somebody else's message ([#65](https://github.com/Kevin-the-llm/kevin-app/issues/65)) ([3a576e7](https://github.com/Kevin-the-llm/kevin-app/commit/3a576e718c799626a31a1b9ad8344639b552acd8))
+
 ## [0.15.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.14.0...v0.15.0) (2026-12-28)
 
 
