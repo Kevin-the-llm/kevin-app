@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'app_card.dart';
 import 'borrowed_login.dart';
+import 'found_task.dart';
 import 'music.dart';
 import 'photo.dart';
 import 'proposal.dart';
@@ -1472,6 +1473,25 @@ class Api {
   Future<void> answerMemory(String name, bool keep) => _errand(
     'POST',
     '/api/memories/${Uri.encodeComponent(name)}',
+    body: {'keep': keep},
+  );
+
+  /// The tasks Kevin found that wait for a yes (kevin-server 0.3.36).
+  Future<List<FoundTask>> foundTasks() async {
+    final json = await _errand('GET', '/api/found-tasks');
+    if (json is! List) throw ApiError(502, 'The server sent no tasks.');
+    final found = <FoundTask>[];
+    for (final item in json) {
+      final task = FoundTask.from(item);
+      if (task != null) found.add(task);
+    }
+    return found;
+  }
+
+  /// The person's yes or no. A yes puts it on their list in Kevin Tasks.
+  Future<void> answerFoundTask(String id, bool keep) => _errand(
+    'POST',
+    '/api/found-tasks/${Uri.encodeComponent(id)}',
     body: {'keep': keep},
   );
 

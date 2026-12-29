@@ -6,6 +6,7 @@
 //               answer his own question.
 //   proposals   something Kevin wants to do, with a card to say yes or no
 //   memories    an important fact Kevin found, with Yes and No
+//   tasks       something to do that Kevin found, with Yes and No
 //   news        nudges and things an errand found, from the last day
 //
 // There is no tab bar. Three buttons at the top open the chats, the errands
@@ -16,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'found_task.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
 import 'memory.dart';
@@ -24,6 +26,7 @@ import 'proposal.dart';
 import 'proposal_card.dart';
 import 'settings.dart';
 import 'stage.dart';
+import 'task_questions.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
@@ -57,6 +60,7 @@ class TodayScreen extends StatefulWidget {
 class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<Approval> questions = [];
   List<SavedMemory> waiting = [];
+  List<FoundTask> foundTasks = [];
 
   /// What Kevin wants to do and this person has not answered yet.
   List<Proposal> openProposals = [];
@@ -124,6 +128,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       unawaited(_loadWeather());
       // One may be answered by now, in its notification.
       unawaited(_loadWaiting());
+      unawaited(_loadFoundTasks());
       unawaited(_loadProposals());
     }
   }
@@ -138,6 +143,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     _loads++;
     unawaited(_loadWeather());
     unawaited(_loadWaiting());
+    unawaited(_loadFoundTasks());
     unawaited(_loadProposals());
     try {
       final q = await widget.api.approvals();
@@ -186,6 +192,16 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// The tasks that wait for a yes. Every account can have them.
+  Future<void> _loadFoundTasks() async {
+    try {
+      final all = await widget.api.foundTasks();
+      if (mounted) setState(() => foundTasks = all);
+    } catch (_) {
+      // An older server finds none.
+    }
+  }
+
   /// The cards of answered ones stay until the home screen loads again.
   Future<void> _proposalsChanged() => _loadProposals(keepAnswered: true);
 
@@ -224,6 +240,32 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       return;
     }
     if (mounted) setState(() => waiting = [...waiting]..remove(memory));
+  }
+
+  Future<void> _answerTask(FoundTask task, bool keep) async {
+    try {
+      await widget.api.answerFoundTask(task.id, keep);
+      await closeTaskQuestion(task.id);
+    } on SignedOut {
+      widget.onSignedOut();
+      return;
+    } on ApiError catch (problem) {
+      // Another phone may have answered. Otherwise it still waits, and the
+      // server says why, like a person who never opened Kevin Tasks.
+      if (problem.status != 404) _say(problem.message);
+      await _loadFoundTasks();
+      return;
+    } catch (_) {
+      await _showOffline();
+      return;
+    }
+    if (mounted) setState(() => foundTasks = [...foundTasks]..remove(task));
+  }
+
+  void _say(String words) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(words)));
   }
 
   /// Says what does not answer: only the errand server, or everything.
@@ -286,7 +328,11 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   String get _summary {
     if (!loaded) return 'One moment...';
     final n =
-        questions.length + openProposals.length + waiting.length + news.length;
+        questions.length +
+        openProposals.length +
+        waiting.length +
+        foundTasks.length +
+        news.length;
     if (n == 0 && offline) return 'I cannot look for news now.';
     if (n == 0) return 'Nothing waits for you.';
     return 'I have $n ${n == 1 ? 'thing' : 'things'} for you.';
@@ -453,6 +499,11 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                             memory,
                             onPeach: true,
                             onAnswer: (keep) => _answerMemory(memory, keep),
+                          ),
+                        for (final task in foundTasks)
+                          FoundTaskCard(
+                            task,
+                            onAnswer: (keep) => _answerTask(task, keep),
                           ),
                         for (final n in news)
                           SoftCard(
