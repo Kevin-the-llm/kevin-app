@@ -105,6 +105,37 @@ Future<void> sendTaskAnswer(Api api, String id, {required bool keep}) async {
   await api.answerFoundTask(id, keep);
 }
 
+/// Sends the answer from a button in the notification, which is gone by now.
+/// When the server refuses it, the phone says why and does not ask again: the
+/// card on the home screen still waits.
+Future<void> answerTaskButton(Api api, String id, {required bool keep}) async {
+  try {
+    await sendTaskAnswer(api, id, keep: keep);
+  } on ApiError catch (problem) {
+    // It was answered on another phone.
+    if (problem.status == 404) return;
+    await Store.alone(() async {
+      final asked = await Store.askedTasks();
+      await Store.setAskedTasks(asked..add(id));
+    });
+    await _sayWhyNot(id, problem.message);
+  }
+}
+
+/// Takes the place of the question, so that closing the question closes it too.
+Future<void> _sayWhyNot(String id, String why) async {
+  if (!_canAsk) return;
+  await prepareNotifications(_channel);
+  await phoneNotifications.show(
+    id: notificationId(id),
+    title: 'The task is not added yet',
+    body: why,
+    notificationDetails: NotificationDetails(
+      android: kevinNotification(_channel, why),
+    ),
+  );
+}
+
 /// Takes back the notification of a question that was answered in the app.
 Future<void> closeTaskQuestion(String id) async {
   if (!_canAsk) return;

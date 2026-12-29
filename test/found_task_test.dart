@@ -106,6 +106,14 @@ void main() {
     expect(await Store.askedTasks(), {'t2'});
   });
 
+  test('a refused button is not asked again and again', () async {
+    await Store.setAskedTasks({'t1'});
+    await answerTaskButton(RefusingApi(409), 't1', keep: true);
+    expect(await Store.askedTasks(), {'t1'});
+    await answerTaskButton(RefusingApi(404), 't1', keep: true);
+    expect(await Store.askedTasks(), isEmpty);
+  });
+
   for (final (button, keep) in [('Yes', true), ('No', false)]) {
     testWidgets('$button on the home screen answers the task', (t) async {
       final api = AnswerApi();

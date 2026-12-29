@@ -16,7 +16,7 @@ import 'notifications.dart';
 import 'reminders.dart' show notificationId;
 import 'shared_login.dart';
 import 'store.dart';
-import 'task_questions.dart' show noToTask, sendTaskAnswer, yesToTask;
+import 'task_questions.dart' show answerTaskButton, noToTask, yesToTask;
 
 const _channel = AndroidNotificationChannel(
   'memories',
@@ -118,7 +118,7 @@ Future<void> answerFromNotification(NotificationResponse response) async {
     final api = await savedApi();
     if (api == null) return;
     if (button == yesToTask || button == noToTask) {
-      await sendTaskAnswer(api, name, keep: button == yesToTask);
+      await answerTaskButton(api, name, keep: button == yesToTask);
     } else {
       await sendAnswer(api, name, keep: button == _yes);
     }
