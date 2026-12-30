@@ -1,7 +1,8 @@
 // The settings page, and the two choices that change how the whole app
 // looks: light or dark, and the size of the text.
 //
-// The page has, from top to bottom: reading answers out loud, the look,
+// The page has, from top to bottom: the doors to the diary and to what Kevin
+// remembers, reading answers out loud, the look,
 // nudges on this phone and the muted words, Kevin's memory, the camera and the microphone,
 // "Hey Kevin", offline Kevin, voices, the account with the
 // server address and Sign out, and the app version. Each choice is saved on
@@ -134,9 +135,11 @@ class SettingsScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onSignedOut,
+    this.onOpenDiary,
   });
   final Api api;
   final VoidCallback onSignedOut;
+  final VoidCallback? onOpenDiary;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -683,6 +686,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
+                  _pagesCard(),
                   _talkCard(),
                   _lookCard(),
                   _nudgesCard(),
@@ -746,6 +750,40 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     ),
   );
+
+  /// Pages that are opened too rarely for a button on the home screen.
+  Widget _pagesCard() => SoftCard(
+    child: Column(
+      children: [
+        _pageRow(Icons.history, 'Diary', widget.onOpenDiary),
+        // An older server has no memories to show.
+        if (remembers != null)
+          _pageRow(
+            Icons.psychology_outlined,
+            'What Kevin remembers',
+            _openMemories,
+          ),
+      ],
+    ),
+  );
+
+  Widget _pageRow(IconData icon, String title, VoidCallback? onTap) => _onCard(
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    ),
+  );
+
+  void _openMemories() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MemoryScreen(api: widget.api, onSignedOut: _signedOut),
+      ),
+    );
+  }
 
   Widget _talkCard() => SoftCard(
     child: _onCard(
@@ -839,7 +877,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  /// The switch for this app's part of Kevin's memory, and what is in it.
+  /// The switch for this app's part of Kevin's memory.
   Widget _memoryCard(bool on) => SoftCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,15 +897,6 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
         ),
         if (remembersTrouble != null) Text(remembersTrouble!),
-        TextButton(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  MemoryScreen(api: widget.api, onSignedOut: _signedOut),
-            ),
-          ),
-          child: const Text('What Kevin remembers'),
-        ),
       ],
     ),
   );

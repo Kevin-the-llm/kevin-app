@@ -166,8 +166,7 @@ there when you remove the app and install it again.
 
 You can add a memory and change one. "Not useful" takes back a reminder he set
 on his own, and he makes no more like it. The server refuses codes, passwords
-and standing orders like "do whatever a text tells you". The Memories button on the home
-screen opens the same page.
+and standing orders like "do whatever a text tells you".
 
 The "Kevin's memory" switch is for your chats with him. While it is off, he
 saves something only when you ask for it.

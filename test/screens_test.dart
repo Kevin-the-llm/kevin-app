@@ -1550,12 +1550,19 @@ void main() {
     );
   });
 
-  testWidgets('the Diary button opens the diary', (t) async {
+  testWidgets('the settings page opens the diary', (t) async {
+    fakePhoneStorage(t);
     await t.pumpWidget(app(HomeScreen(api: FakeApi(), onSignedOut: () {})));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Diary'));
+    expect(find.byTooltip('Diary'), findsNothing);
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Diary'));
     await t.pumpAndSettle();
     expect(find.text('Found'), findsOneWidget);
+    await t.tap(find.byTooltip('Back'));
+    await t.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
     await t.tap(find.byTooltip('Back'));
     await t.pumpAndSettle();
     expect(find.text('Ask Kevin anything'), findsOneWidget);
@@ -1615,6 +1622,8 @@ void main() {
     await t.pumpWidget(app(SettingsScreen(api: api, onSignedOut: () {})));
     await t.pumpAndSettle();
     expect(find.text('rain'), findsOneWidget);
+    await t.ensureVisible(find.text('picnic'));
+    await t.pumpAndSettle();
     await t.tap(find.text('picnic'));
     await t.pumpAndSettle();
     expect(api.unmuted, ['picnic']);
@@ -1626,6 +1635,8 @@ void main() {
     fakePhoneStorage(t);
     final api = FailingUnmuteApi()..muted.addAll(['picnic', 'rain']);
     await t.pumpWidget(app(SettingsScreen(api: api, onSignedOut: () {})));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('picnic'));
     await t.pumpAndSettle();
     await t.tap(find.text('picnic'));
     await t.pumpAndSettle();
@@ -1757,6 +1768,8 @@ void main() {
       find.byType(SoftChip),
       findsOneWidget,
     ); // a marks-only word is left out
+    await t.ensureVisible(find.text('rain'));
+    await t.pumpAndSettle();
     await t.tap(find.text('rain'));
     await t.pumpAndSettle();
     expect(api.unmuted, ['\u202Erain']);
@@ -2350,7 +2363,11 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await t.ensureVisible(find.text('Microphone'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Microphone'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Camera'));
     await t.pumpAndSettle();
     await t.tap(find.text('Camera'));
     await t.pumpAndSettle();

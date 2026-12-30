@@ -10,7 +10,7 @@
 //   news        nudges and things an errand found, from the last day
 //
 // There is no tab bar. Three buttons at the top open the chats, the errands
-// and the diary. The bar at the bottom starts a new chat.
+// and the settings. The bar at the bottom starts a new chat.
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -36,8 +36,6 @@ class TodayScreen extends StatefulWidget {
     required this.onAsk,
     required this.onOpenErrands,
     this.onOpenChats,
-    this.onOpenDiary,
-    this.onOpenMemories,
     this.onOpenSettings,
     this.onTalk,
     this.visible = true,
@@ -48,11 +46,7 @@ class TodayScreen extends StatefulWidget {
 
   /// Each one opens another screen. The home screen loads again after.
   final FutureOr<void> Function() onAsk, onOpenErrands;
-  final FutureOr<void> Function()? onOpenChats,
-      onOpenDiary,
-      onOpenMemories,
-      onOpenSettings,
-      onTalk;
+  final FutureOr<void> Function()? onOpenChats, onOpenSettings, onTalk;
   @override
   State<TodayScreen> createState() => _TodayState();
 }
@@ -68,8 +62,6 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   /// The cards on the screen. One that was just answered stays for its Undo.
   List<String> proposalCards = [];
 
-  /// True once the server shows its memories: an older one has none.
-  bool hasMemories = false;
   List<ActivityItem> news = [];
   int watching = 0;
   bool loaded = false, offline = false;
@@ -184,7 +176,6 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       final all = await widget.api.memories();
       if (!mounted) return;
       setState(() {
-        hasMemories = true;
         waiting = all.where((memory) => memory.waits).toList();
       });
     } catch (_) {
@@ -406,20 +397,6 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                       onTap: () => _go(widget.onOpenErrands),
                     ),
                     const SizedBox(width: 10),
-                    SquareButton(
-                      Icons.history,
-                      tooltip: 'Diary',
-                      onTap: () => _go(widget.onOpenDiary),
-                    ),
-                    const SizedBox(width: 10),
-                    if (hasMemories) ...[
-                      SquareButton(
-                        Icons.psychology_outlined,
-                        tooltip: 'Memories',
-                        onTap: () => _go(widget.onOpenMemories),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
                     SquareButton(
                       Icons.settings,
                       tooltip: 'Settings',
