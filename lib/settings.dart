@@ -15,7 +15,6 @@ import 'demo_api.dart';
 import 'look.dart';
 import 'memory.dart';
 import 'nudges.dart';
-import 'offline_model.dart';
 import 'offline_model_card.dart';
 import 'reminders.dart';
 import 'shared_login.dart';
@@ -691,7 +690,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   if (!ownersOnly) _placeCard(),
                   _partsCard(),
                   if (canHearWakeWord) _wakeWordCard(),
-                  if (showsOfflineKevin) const OfflineModelCard(),
+                  const OfflineModelCard(),
                   _voiceCard(),
                   _accountCard(),
                   _aboutCard(),

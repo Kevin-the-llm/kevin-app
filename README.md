@@ -25,6 +25,8 @@ It works with the LibreChat chat server.
   own quiet hours.
 - **Memory.** What Kevin remembers from what you write to him, with a switch on
   his settings page. See below.
+- **Offline Kevin.** When home can't be reached, a model on the phone answers
+  in the chat. Off until you turn it on. See below.
 - **Home screen widgets.** "Ask Kevin", a bar, and "Kevin", a square. The
   microphone opens Kevin's small panel over the home screen, and he listens.
   The widgets show no data and never use the network themselves.
@@ -192,6 +194,24 @@ about a photo, and when the server cannot sort the question.
 This needs kevin-server 0.3.14 and chart 0.8.10. With an older server Kevin
 always thinks.
 
+### Offline Kevin
+
+Settings > Offline Kevin puts a language model (Gemma 4 E4B) on the phone. It is
+off until you turn it on, and it needs Android 11 and a phone with 12 GB of
+memory: on other phones the switch does not show. The download is 3.5 GB, on
+Wi-Fi unless you allow mobile data. With the file the model makes for its first
+start, it takes about 5.8 GB. Turning it off deletes all of that.
+
+When you send a message, the app first asks if home is there. If there is no
+answer within 5 seconds, the phone answers, and the answer has the mark
+"Offline". Nothing leaves the phone then. Offline Kevin knows only what is in
+the chat and the model: no weather, no lights, no calendar, and no photos. He
+can be wrong more often than Kevin at home, and the first answer takes longer.
+
+Offline chats stay on this phone, in the "Offline" list on the Chats page: the
+newest 30. Signing out deletes them. The server never sees them, so Kevin at
+home does not know what was said offline.
+
 ### Certificates
 
 The servers need https. A certificate from a public authority, such as
@@ -285,14 +305,16 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/event_time.dart`: the day and time of an event, in words.
 - `lib/notifications.dart`: how the app shows a notification.
 - `lib/offline_model.dart`: turns the model for offline answers on and off.
-- `lib/offline_model_card.dart`: its switch on the settings page. Hidden until
-  Kevin can chat offline; build with `--dart-define=OFFLINE_KEVIN=true` to see it.
+- `lib/offline_model_card.dart`: its switch on the settings page.
+- `lib/offline_kevin.dart`: what offline Kevin is told with each question.
+- `lib/offline_chats.dart`: the chats with him, kept on the phone.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
 - `android/.../KevinWidget.kt`: the two home screen widgets.
 - `android/.../KevinVoiceService.kt`: Kevin as the assistant, and when he
   listens for "Hey Kevin".
 - `android/.../OfflineModel.kt`: downloads that model, checks it and deletes it.
+- `android/.../OfflineKevin.kt`: runs that model and streams its answer.
 - `tool/wake_word/`: how the "Hey Kevin" model was made.
 
 ## Kevin, the octopus

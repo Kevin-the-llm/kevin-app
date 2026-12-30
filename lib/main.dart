@@ -32,6 +32,9 @@ import 'photo.dart';
 import 'look.dart';
 import 'memory.dart';
 import 'nudges.dart';
+import 'offline_chats.dart';
+import 'offline_kevin.dart';
+import 'offline_model.dart';
 import 'picture.dart';
 import 'proposal_card.dart';
 import 'reminders.dart';
@@ -332,6 +335,7 @@ class _GateState extends State<Gate> {
   void _signedOut() {
     _listening = null;
     ChatScreen.clearDrafts();
+    forgetOfflineChats().ignore();
     stopNudges();
     // A load that still ran when the app closed can get here late.
     if (!mounted) return;
@@ -691,7 +695,11 @@ class _ChatsState extends State<ChatsScreen> {
   List<Conversation>? chats;
   String? error;
 
-  /// 0 = the normal chats, 1 = "Home": chats that only switched things.
+  /// The chats with offline Kevin. Their tab shows only when there are some.
+  List<OfflineChat> offline = const [];
+
+  /// 0 = the normal chats, 1 = "Home": chats that only switched things,
+  /// 2 = "Offline".
   int tab = 0;
 
   @override
@@ -700,7 +708,18 @@ class _ChatsState extends State<ChatsScreen> {
     _load();
   }
 
+  Future<void> _loadOffline() async {
+    try {
+      final list = await offlineChats();
+      if (mounted) setState(() => offline = list);
+    } catch (_) {
+      // The phone's storage did not answer. The other tabs still work.
+    }
+  }
+
   Future<void> _load() async {
+    unawaited(_loadOffline());
+    if (tab == 2) return;
     try {
       final list = await widget.api.conversations(archived: tab == 1);
       if (mounted) {
@@ -716,12 +735,13 @@ class _ChatsState extends State<ChatsScreen> {
     }
   }
 
-  Future<void> _open(Conversation? c) async {
+  Future<void> _open(Conversation? c, {OfflineChat? offlineChat}) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChatScreen(
           api: widget.api,
           conversation: c,
+          offlineChat: offlineChat,
           onSignedOut: widget.onSignedOut,
         ),
       ),
@@ -729,22 +749,44 @@ class _ChatsState extends State<ChatsScreen> {
     _load();
   }
 
+  Widget _row(String title, VoidCallback onTap) => GestureDetector(
+    onTap: onTap,
+    child: SoftCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          const KevinAvatar(size: 36, head: true, still: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          Icon(Icons.chevron_right, color: KevinColors.of(context).soft),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     return Scaffold(
       body: NarrowSafeArea(
         child: Column(
           children: [
             const Header('Chats'),
             Segments(
-              const ['Chats', 'Home'],
+              ['Chats', 'Home', if (offline.isNotEmpty) 'Offline'],
               index: tab,
               onPick: (i) {
                 if (i == tab) return;
                 setState(() {
                   tab = i;
                   chats = null;
+                  error = null;
                 });
                 _load();
               },
@@ -752,7 +794,18 @@ class _ChatsState extends State<ChatsScreen> {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _load,
-                child: error != null
+                child: tab == 2
+                    ? ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        children: [
+                          for (final chat in offline)
+                            _row(
+                              chat.title,
+                              () => _open(null, offlineChat: chat),
+                            ),
+                        ],
+                      )
+                    : error != null
                     ? ListView(
                         children: [
                           Padding(
@@ -784,34 +837,8 @@ class _ChatsState extends State<ChatsScreen> {
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                         itemCount: chats!.length,
-                        itemBuilder: (_, i) => GestureDetector(
-                          onTap: () => _open(chats![i]),
-                          child: SoftCard(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            child: Row(
-                              children: [
-                                const KevinAvatar(
-                                  size: 36,
-                                  head: true,
-                                  still: true,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    chats![i].title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: text.titleMedium,
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right,
-                                  color: KevinColors.of(context).soft,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        itemBuilder: (_, i) =>
+                            _row(chats![i].title, () => _open(chats![i])),
                       ),
               ),
             ),
@@ -837,10 +864,15 @@ class ChatScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.conversation,
+    this.offlineChat,
     required this.onSignedOut,
   });
   final Api api;
   final Conversation? conversation;
+
+  /// A chat with offline Kevin to go on with. The server does not know it, so
+  /// there is no [conversation] then.
+  final OfflineChat? offlineChat;
   final VoidCallback onSignedOut;
 
   /// While Kevin works: how often the app asks the server, and how long it
@@ -862,6 +894,10 @@ class ChatScreen extends StatefulWidget {
 
   static Duration patience = const Duration(minutes: 2);
 
+  /// How long the server may take to say that it is there, before offline
+  /// Kevin answers instead.
+  static const serverPatience = Duration(seconds: 5);
+
   @override
   State<ChatScreen> createState() => _ChatState();
 }
@@ -876,6 +912,16 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   String? error;
   bool loading = false;
   bool waiting = false; // the server still works on Kevin's reply
+
+  /// What offline Kevin said in this chat.
+  late List<OfflineTurn> _offlineTurns = widget.offlineChat?.turns ?? const [];
+
+  /// True when offline Kevin is on. Looked up before the first message, so a
+  /// phone without him sends as fast as ever.
+  bool _hasOfflineKevin = false;
+
+  /// The words of offline Kevin's answer so far. Null while he writes none.
+  String? _offlineWords;
 
   /// Photos the person took or picked, to go with the next message.
   List<Photo> photos = [];
@@ -919,11 +965,14 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     _signOutsAtOpen = ChatScreen.signOuts;
     _input.addListener(_lookAtBox);
     _focus.addListener(_lookAtBox);
+    messages = withOfflineTurns(const [], _offlineTurns);
+    _lookForOfflineKevin();
     if (conversationId != null) _open();
   }
 
   @override
   void dispose() {
+    if (_offlineWords != null) OfflineModel.cancelAnswer().ignore();
     WidgetsBinding.instance.removeObserver(this);
     _keepDraft();
     _focus.dispose();
@@ -1000,6 +1049,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     _heard = DateTime.now();
+    _lookForOfflineKevin();
     if (!waiting && conversationId != null) _open(quiet: true);
   }
 
@@ -1114,7 +1164,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       setState(() {
         // Unsaved quick asks came before what the server has (a new chat),
         // so they stay on top instead of going away.
-        messages = [..._unsaved, ...list];
+        messages = withOfflineTurns([..._unsaved, ...list], _offlineTurns);
         loading = false;
         error = null;
       });
@@ -1198,6 +1248,10 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     _quiet();
     var reachedServer = false;
     try {
+      if (sent.isEmpty && _hasOfflineKevin && await _isOutOfReach()) {
+        await _answerOffline(text);
+        return;
+      }
       // The weather or the house: about a second, without the model.
       if (sent.isEmpty && await _quick(text)) return;
       // All the photos go with the one message, in the order picked.
@@ -1244,6 +1298,88 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _lookForOfflineKevin() async {
+    final model = await OfflineModel.status();
+    _hasOfflineKevin = model.state == OfflineModelState.ready;
+  }
+
+  /// True when home can't be reached. It is asked before a message goes out,
+  /// so no message gets two answers.
+  Future<bool> _isOutOfReach() async {
+    try {
+      final isThere = await widget.api.reachable().timeout(
+        ChatScreen.serverPatience,
+      );
+      return !isThere;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Lets the model on the phone answer [question], and keeps both on the
+  /// phone.
+  Future<void> _answerOffline(String question) async {
+    if (!mounted) return;
+    final askedAt = DateTime.now();
+    final words = StringBuffer();
+    setState(() => _offlineWords = '');
+    try {
+      final isWhole = await OfflineModel.answer(
+        instruction: offlineInstruction(askedAt),
+        history: offlineHistory(messages),
+        question: question,
+        onPiece: (piece) {
+          words.write(piece);
+          if (mounted) setState(() => _offlineWords = '$words');
+        },
+      );
+      if (!mounted) return;
+      final answer = '$words'.trim();
+      if (!isWhole || answer.isEmpty) {
+        setState(() => error = 'Offline Kevin could not answer. Try again.');
+        return;
+      }
+      await _keepOfflineTurn(
+        OfflineTurn(
+          question: question,
+          answer: answer,
+          askedAt: askedAt,
+          afterId: _lastSavedId,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _offlineWords = null);
+    }
+  }
+
+  /// Shows [turn] in the chat, and saves it unless the person signed out.
+  Future<void> _keepOfflineTurn(OfflineTurn turn) async {
+    setState(() {
+      _offlineTurns = [..._offlineTurns, turn];
+      messages = [...messages, ...turn.messages];
+      pending = null;
+      _offlineWords = null;
+    });
+    _toEnd();
+    if (ChatScreen.signOuts != _signOutsAtOpen) return;
+    try {
+      await saveOfflineChat(OfflineChat(_offlineTurns));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The phone could not save this answer.')),
+      );
+    }
+  }
+
+  /// The newest message that is not from offline Kevin.
+  String? get _lastSavedId {
+    for (final message in messages.reversed) {
+      if (!message.isOffline) return message.id;
+    }
+    return null;
+  }
+
   /// Puts words that never reached the server back in the box, before
   /// anything the person typed in the meantime.
   void _putBack(String typed) {
@@ -1256,11 +1392,11 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Message> _unsaved = const [];
 
   /// The newest message the server has: the parent of the next ask. Never an
-  /// unsaved quick one, which the server does not know.
+  /// unsaved quick one or an offline one, which the server does not know.
   String? get _parentId {
     if (conversationId == null) return null;
     for (final m in messages.reversed) {
-      if (!_unsaved.contains(m)) return m.id;
+      if (!_unsaved.contains(m) && !m.isOffline) return m.id;
     }
     return null;
   }
@@ -1326,7 +1462,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
           api: widget.api,
           onSignedOut: widget.onSignedOut,
           conversationId: conversationId,
-          parentMessageId: messages.isEmpty ? null : messages.last.id,
+          parentMessageId: _parentId,
           onChat: (id) => conversationId = id,
         ),
       ),
@@ -1422,31 +1558,45 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
             api: widget.api,
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 4, 16, 8),
-          child: Row(
-            children: [
-              const KevinThinking(size: 84),
-              const SizedBox(width: 6),
-              Flexible(
-                child: SoftCard(
-                  margin: EdgeInsets.zero,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  child: ThinkingWords(
-                    style: TextStyle(
-                      color: k.soft,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+        if (_offlineWords case final words? when words.isNotEmpty)
+          _Bubble(
+            message: Message(
+              id: '',
+              fromUser: false,
+              text: words,
+              tools: const [],
+              pictures: const [],
+              failed: false,
+              isOffline: true,
+            ),
+            api: widget.api,
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 16, 8),
+            child: Row(
+              children: [
+                const KevinThinking(size: 84),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: SoftCard(
+                    margin: EdgeInsets.zero,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: ThinkingWords(
+                      style: TextStyle(
+                        color: k.soft,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
       if (error != null)
         Padding(
@@ -1461,7 +1611,11 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       body: NarrowSafeArea(
         child: Column(
           children: [
-            Header(widget.conversation?.title ?? 'Kevin'),
+            Header(
+              widget.conversation?.title ??
+                  widget.offlineChat?.title ??
+                  'Kevin',
+            ),
             Expanded(
               child: loading
                   ? const Center(child: CircularProgressIndicator())
@@ -1793,6 +1947,11 @@ class _Bubble extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (message.isOffline)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Tag('Offline', icon: Icons.cloud_off),
+                    ),
                   if (message.tools.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),

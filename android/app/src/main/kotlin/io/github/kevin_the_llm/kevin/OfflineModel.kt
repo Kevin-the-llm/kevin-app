@@ -30,6 +30,10 @@ object OfflineModel {
      * 12 GB reports a bit less than that. */
     private const val LEAST_MEMORY_BYTES = 10_000_000_000L
 
+    /* The file that the model makes at its first start, to start faster later.
+     * Measured with this model: 2.2 GB. */
+    private const val CACHE_BYTES = 2_300_000_000L
+
     /* Left free after the download, so the phone itself keeps working. */
     private const val SPARE_BYTES = 1_000_000_000L
 
@@ -85,7 +89,7 @@ object OfflineModel {
     fun start(context: Context, mayUseMobileData: Boolean): String? {
         turnOff(context)
         val folder = folder(context) ?: return "stopped"
-        if (folder.usableSpace < SIZE_BYTES + SPARE_BYTES) return "space"
+        if (folder.usableSpace < SIZE_BYTES + CACHE_BYTES + SPARE_BYTES) return "space"
         val request = DownloadManager.Request(Uri.parse(ADDRESS))
             .setTitle("Offline Kevin")
             .setAllowedOverMetered(mayUseMobileData)
@@ -108,6 +112,8 @@ object OfflineModel {
     /* Stops the download and deletes the file, also one of an older model. */
     @Synchronized
     fun turnOff(context: Context) {
+        OfflineKevin.close()
+        cacheFolder(context).deleteRecursively()
         val downloadId = preferences(context).getLong(DOWNLOAD_ID, NO_DOWNLOAD)
         if (downloadId != NO_DOWNLOAD) downloads(context).remove(downloadId)
         val files = folder(context)?.listFiles() ?: emptyArray()
@@ -117,6 +123,14 @@ object OfflineModel {
         preferences(context).edit().clear().apply()
         isChecking = false
     }
+
+    /* The checked model, or null while there is none. */
+    @Synchronized
+    fun readyFile(context: Context): File? = if (isReady(context)) modelFile(context) else null
+
+    /* Android may empty it when the phone is full. The model then makes its
+     * file again, at a slower start. */
+    fun cacheFolder(context: Context): File = File(context.cacheDir, "offline_model")
 
     private fun isReady(context: Context): Boolean {
         if (preferences(context).getString(CHECKED_SHA256, null) != SHA256) return false
@@ -173,7 +187,13 @@ object OfflineModel {
     }
 
     private fun state(name: String, reason: String = "", doneBytes: Long = 0): Map<String, Any> =
-        mapOf("state" to name, "reason" to reason, "doneBytes" to doneBytes, "sizeBytes" to SIZE_BYTES)
+        mapOf(
+            "state" to name,
+            "reason" to reason,
+            "doneBytes" to doneBytes,
+            "sizeBytes" to SIZE_BYTES,
+            "spaceBytes" to SIZE_BYTES + CACHE_BYTES,
+        )
 
     private fun modelFile(context: Context): File? = folder(context)?.let { File(it, FILE_NAME) }
 

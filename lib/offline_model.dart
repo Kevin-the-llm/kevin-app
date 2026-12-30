@@ -1,10 +1,9 @@
 // The language model on the phone, for answers without a connection. Android
-// downloads it, checks it and keeps it (android/.../OfflineModel.kt).
+// downloads it, checks it and keeps it (android/.../OfflineModel.kt), and runs
+// it (android/.../OfflineKevin.kt).
 import 'package:flutter/services.dart';
 
-/// The settings page shows the switch only when this is true. It is off until
-/// Kevin can chat offline: the download alone does nothing for the person.
-bool showsOfflineKevin = const bool.fromEnvironment('OFFLINE_KEVIN');
+import 'api.dart';
 
 enum OfflineModelState { off, waiting, downloading, checking, ready, failed }
 
@@ -14,6 +13,7 @@ class OfflineModelStatus {
     this.reason = '',
     this.doneBytes = 0,
     this.sizeBytes = 0,
+    this.spaceBytes = 0,
   });
 
   final OfflineModelState state;
@@ -22,7 +22,12 @@ class OfflineModelStatus {
   /// "stopped".
   final String reason;
   final int doneBytes;
+
+  /// How big the download is.
   final int sizeBytes;
+
+  /// What the model takes on the phone, with the file it makes for itself.
+  final int spaceBytes;
 
   /// True while the state can change without a tap.
   bool get isMoving =>
@@ -49,6 +54,7 @@ class OfflineModel {
           reason: status?['reason'] as String? ?? '',
           doneBytes: status?['doneBytes'] as int? ?? 0,
           sizeBytes: status?['sizeBytes'] as int? ?? 0,
+          spaceBytes: status?['spaceBytes'] as int? ?? 0,
         );
       }
     }
@@ -62,7 +68,35 @@ class OfflineModel {
   /// Stops the download and deletes the model.
   static Future<void> turnOff() => _ask<void>('turnOff');
 
-  static Future<T?> _ask<T>(String method, [Map<String, bool>? values]) async {
+  /// Asks the model. [onPiece] gets the words as they come. True when the
+  /// answer is whole, false when it broke off or was cancelled.
+  static Future<bool> answer({
+    required String instruction,
+    required List<Message> history,
+    required String question,
+    required void Function(String piece) onPiece,
+  }) async {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'piece') onPiece(call.arguments as String);
+    });
+    final isWhole = await _ask<bool>('answer', {
+      'instruction': instruction,
+      'history': [
+        for (final message in history)
+          {'fromUser': message.fromUser, 'text': message.text},
+      ],
+      'question': question,
+    });
+    return isWhole ?? false;
+  }
+
+  /// Stops the answer on its way, if there is one.
+  static Future<void> cancelAnswer() => _ask<void>('cancelAnswer');
+
+  static Future<T?> _ask<T>(
+    String method, [
+    Map<String, Object>? values,
+  ]) async {
     try {
       return await _channel.invokeMethod<T>(method, values);
     } on MissingPluginException {

@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import com.google.ai.edge.litertlm.Message
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -18,13 +19,15 @@ import io.flutter.plugin.common.MethodChannel
  * The settings page sets the wake word through it ("wake_word", WakeWord.kt).
  *
  * The settings page also turns offline Kevin on and off through it
- * ("offline_model", OfflineModel.kt).
+ * ("offline_model", OfflineModel.kt), and a chat gets the answers of the
+ * model on the phone (OfflineKevin.kt).
  *
  * Setup asks it for the certificate authorities the person added to the
  * phone ("certificates", PhoneCertificates.kt). */
 class MainActivity : KevinActivity() {
     private var typeWaiting = false
     private var widgetChannel: MethodChannel? = null
+    private var offlineChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Not again when Android makes the window again after it closed the
@@ -58,8 +61,8 @@ class MainActivity : KevinActivity() {
             }
         MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/wake_word")
             .setMethodCallHandler { call, result -> wakeWord(call, result) }
-        MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/offline_model")
-            .setMethodCallHandler { call, result -> offlineModel(call, result) }
+        offlineChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/offline_model")
+            .also { it.setMethodCallHandler { call, result -> offlineModel(call, result) } }
         MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/certificates")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -96,7 +99,7 @@ class MainActivity : KevinActivity() {
         }
     }
 
-    /* The offline Kevin switch on the settings page (lib/offline_model.dart). */
+    /* Offline Kevin: his switch and his answers (lib/offline_model.dart). */
     private fun offlineModel(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "isSupported" -> result.success(OfflineModel.isSupported(this))
@@ -107,8 +110,32 @@ class MainActivity : KevinActivity() {
                 OfflineModel.turnOff(this)
                 result.success(null)
             }
+            "answer" -> answerOffline(call, result)
+            "cancelAnswer" -> {
+                OfflineKevin.cancel()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    /* Sends each new piece of the answer as "piece". The call itself answers at
+     * the end: true for a whole answer. */
+    private fun answerOffline(call: MethodCall, result: MethodChannel.Result) {
+        val history = mutableListOf<Message>()
+        for (earlier in call.argument<List<Map<String, Any>>>("history") ?: emptyList()) {
+            val text = earlier["text"] as String
+            val message = if (earlier["fromUser"] == true) Message.user(text) else Message.model(text)
+            history.add(message)
+        }
+        OfflineKevin.answer(
+            context = this,
+            instruction = call.argument<String>("instruction") ?: "",
+            history = history,
+            question = call.argument<String>("question") ?: "",
+            onPiece = { piece -> offlineChannel?.invokeMethod("piece", piece) },
+            onEnd = { isWhole -> result.success(isWhole) },
+        )
     }
 
     /* The phone's page to choose the assistant. False when it has none. */
@@ -122,6 +149,7 @@ class MainActivity : KevinActivity() {
     /* A closed window never says that its talk ended. */
     override fun onDestroy() {
         WakeWord.talkEnded(TALK)
+        OfflineKevin.cancel()
         super.onDestroy()
     }
 
