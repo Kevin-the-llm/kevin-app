@@ -24,6 +24,7 @@ class Store {
   static const _reminders = 'reminders-seen';
   static const _notUseful = 'reminders-not-useful';
   static const _askedMemories = 'memories-asked', _askedTasks = 'tasks-asked';
+  static const _offlineChats = 'offline-chats';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
 
   static Future<String?> server() => _s.read(key: _server);
@@ -52,6 +53,12 @@ class Store {
   static Future<void> setBorrowedLoginId(String? v) => v == null
       ? _s.delete(key: _borrowedId)
       : _s.write(key: _borrowedId, value: v);
+
+  /// The chats with offline Kevin, as offline_chats.dart writes them.
+  static Future<String?> offlineChats() => _s.read(key: _offlineChats);
+  static Future<void> setOfflineChats(String? v) => v == null
+      ? _s.delete(key: _offlineChats)
+      : _s.write(key: _offlineChats, value: v);
 
   /// Runs [work] while no other part of the app does (SecureBox.alone).
   static Future<T> alone<T>(Future<T> Function() work) => _s.alone(work);

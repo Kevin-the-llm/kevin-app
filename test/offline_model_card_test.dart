@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens_test.dart' show app;
 
 const _sizeBytes = 3486040064;
+const _spaceBytes = 5786040064;
 
 /// Answers like OfflineModel.kt, and keeps what the app asked for.
 class FakePhone {
@@ -31,6 +32,7 @@ class FakePhone {
           'reason': reason,
           'doneBytes': doneBytes,
           'sizeBytes': _sizeBytes,
+          'spaceBytes': _spaceBytes,
         };
       case 'start':
         if (startTrouble == null) state = 'downloading';
@@ -72,7 +74,10 @@ void main() {
   testWidgets('nothing is downloaded before a yes', (t) async {
     final phone = FakePhone();
     await showCard(t, phone);
-    expect(find.text('Turning it on downloads 3.5 GB.'), findsOneWidget);
+    expect(
+      find.textContaining('downloads 3.5 GB. It then uses 5.8 GB'),
+      findsOneWidget,
+    );
 
     await tapAndWait(t, find.byType(Switch));
     await tapAndWait(t, find.text('Cancel'));
@@ -102,7 +107,7 @@ void main() {
     phone.state = 'ready';
     await t.pump(const Duration(seconds: 1));
     await t.pump();
-    expect(find.text('Ready. It uses 3.5 GB on this phone.'), findsOneWidget);
+    expect(find.text('Ready. It uses 5.8 GB on this phone.'), findsOneWidget);
   });
 
   testWidgets('mobile data is used only when the person says so', (t) async {

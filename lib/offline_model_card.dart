@@ -158,10 +158,11 @@ class _OfflineModelCardState extends State<OfflineModelCard> {
 
   String _statusWords() {
     final size = _gigabytes(status.sizeBytes);
+    final space = _gigabytes(status.spaceBytes);
     switch (status.state) {
       case OfflineModelState.off:
         if (startTrouble.isNotEmpty) return _troubleWords(startTrouble);
-        return 'Turning it on downloads $size.';
+        return 'Turning it on downloads $size. It then uses $space on this phone.';
       case OfflineModelState.waiting:
         if (status.reason == 'wifi') return 'The download waits for Wi-Fi.';
         return 'The download waits for a connection.';
@@ -170,7 +171,7 @@ class _OfflineModelCardState extends State<OfflineModelCard> {
       case OfflineModelState.checking:
         return 'Checking the download...';
       case OfflineModelState.ready:
-        return 'Ready. It uses $size on this phone.';
+        return 'Ready. It uses $space on this phone.';
       case OfflineModelState.failed:
         return _troubleWords(status.reason);
     }
@@ -178,9 +179,9 @@ class _OfflineModelCardState extends State<OfflineModelCard> {
 
   String _troubleWords(String trouble) {
     if (trouble == 'space') {
-      final size = _gigabytes(status.sizeBytes);
-      return 'This phone has too little free space. The download needs $size, '
-          'and 1 GB to spare.';
+      final space = _gigabytes(status.spaceBytes);
+      return 'This phone has too little free space. Offline Kevin needs '
+          '$space, and 1 GB to spare.';
     }
     return 'The download did not work.';
   }

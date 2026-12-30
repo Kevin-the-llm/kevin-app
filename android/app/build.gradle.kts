@@ -61,8 +61,11 @@ tasks.register("checkLockedLibraries") {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-    // Runs the "Hey Kevin" model on the phone (WakeWordModel.kt).
-    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // Runs the language model of offline Kevin (OfflineKevin.kt).
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    // Runs the "Hey Kevin" model on the phone (WakeWordModel.kt). The build of
+    // LiteRT that LiteRT-LM needs: the plain one would bring its files twice.
+    implementation("com.google.ai.edge.litert:litert-ynnpack:2.5.0")
     testImplementation("junit:junit:4.13.2")
     constraints {
         // A plugin brings Guava 33.5.0, which has a High advisory

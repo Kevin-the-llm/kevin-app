@@ -113,6 +113,7 @@ class Message {
     this.apps = const [],
     this.weather,
     this.proposals = const [],
+    this.isOffline = false,
   });
   final String id;
   final bool fromUser;
@@ -136,6 +137,10 @@ class Message {
 
   /// The ids of what Kevin wants to do (proposal.dart).
   final List<String> proposals;
+
+  /// The model on the phone was asked, or answered. The server knows nothing
+  /// of this message.
+  final bool isOffline;
 
   // The exact form of a clip's address, and any text that looks like a link
   // to one (the model sometimes changes a letter when it copies the link).
