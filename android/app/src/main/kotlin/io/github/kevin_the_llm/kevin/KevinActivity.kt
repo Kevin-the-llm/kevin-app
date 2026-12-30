@@ -29,7 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /* What both windows of the app can do on the phone for Kevin (see
- * lib/music.dart): music in YouTube Music, directions in Google Maps, an
+ * lib/music.dart): music in YouTube Music, directions in a maps app, an
  * app's page in a store (lib/app_card_view.dart), a timer
  * or an alarm in the clock app, and the lock of the phone. Each call answers
  * null when it worked, or a short word for what went wrong. "photo" is the
@@ -125,8 +125,9 @@ open class KevinActivity : FlutterActivity() {
         }
     }
 
-    /* Turn-by-turn directions in Google Maps, from here to `to`. Google
-     * Maps finds the place from the words, like its own search box. */
+    /* Turn-by-turn directions from here to `to`, in Kevin Maps, or in Google
+     * Maps on a phone without it. Both know the same link, and find the place
+     * from the words, like their own search box. */
     private fun navigate(to: String, mode: String): String? {
         if (to.isBlank()) return "empty"
         val m = when (mode) {
@@ -135,17 +136,20 @@ open class KevinActivity : FlutterActivity() {
             "two-wheeler" -> "l"
             else -> "d"
         }
-        val intent = Intent(Intent.ACTION_VIEW,
-            android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(to) + "&mode=" + m)).apply {
-            setPackage(GOOGLE_MAPS)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val link = Uri.parse("google.navigation:q=" + Uri.encode(to) + "&mode=" + m)
+        for (mapApp in listOf(KEVIN_MAPS, GOOGLE_MAPS)) {
+            val intent = Intent(Intent.ACTION_VIEW, link)
+                .setPackage(mapApp)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(intent)
+                return null
+            } catch (e: ActivityNotFoundException) {
+                // Not on this phone, or too old to know the link.
+                continue
+            }
         }
-        return try {
-            startActivity(intent)
-            null
-        } catch (e: ActivityNotFoundException) {
-            "missing"
-        }
+        return "missing"
     }
 
     /* A report of one of Kevin's answers (report.dart): a new GitHub issue
@@ -474,6 +478,7 @@ open class KevinActivity : FlutterActivity() {
         // A live camera frame is smaller: it goes with every sentence.
         const val FRAME_SIDE = 768
         const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
+        const val KEVIN_MAPS = "io.github.kevin_the_llm.kevinmaps"
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
         const val PLAY_STORE = "com.android.vending"
         /* F-Droid clients that can hold the owner's store, in order. */

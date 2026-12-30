@@ -1,6 +1,7 @@
 // Kevin plays music on this phone or tablet, in YouTube Music, starts
-// directions in Google Maps (a "navigate" step, device "maps"), and sets a
-// timer or an alarm in the clock app ("timer" and "alarm", device "clock").
+// directions in Kevin Maps or Google Maps (a "navigate" step, device "maps"),
+// and sets a timer or an alarm in the clock app ("timer" and "alarm", device
+// "clock").
 //
 // The home server plays nothing. When a person asks for music, Kevin calls
 // a music tool on the server. The tool checks the request and answers with a
@@ -25,8 +26,8 @@ const musicActions = {
   'volume_down',
 };
 
-/// One thing for an app on this device: the music app, or Google Maps
-/// ("navigate").
+/// One thing for an app on this device: the music app, or Kevin Maps
+/// or Google Maps ("navigate").
 class MusicStep {
   const MusicStep(this.action, [this.search = '', this.mode = '']);
   final String action;
@@ -137,7 +138,7 @@ Future<String?> _onDevice(MusicStep step) async {
       _ => await _channel.invokeMethod<String>('key', {'action': step.action}),
     };
     final app = switch (step.action) {
-      'navigate' => 'Google Maps',
+      'navigate' => 'A maps app',
       'timer' || 'alarm' => 'A clock app',
       _ => 'YouTube Music',
     };

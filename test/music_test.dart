@@ -109,7 +109,7 @@ void main() {
     expect(const MusicStep('volume_down').starts, isFalse);
   });
 
-  test('a navigate form becomes a Google Maps step', () {
+  test('a navigate form becomes a step for a maps app', () {
     expect(
       musicStep(
         '{"device": "maps", "do": "navigate", "to": "Target in Springfield", '
@@ -129,7 +129,7 @@ void main() {
       musicStep('{"device": "maps", "do": "delete", "to": "Springfield"}'),
       isNull,
     );
-    // Directions bring Google Maps to the front: a spoken talk ends.
+    // Directions bring a maps app to the front: a spoken talk ends.
     expect(
       const MusicStep('navigate', 'Springfield', 'driving').starts,
       isTrue,
