@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.16.0...v0.17.0) (2026-12-30)
+
+
+### Features
+
+* open Kevin Maps when you ask for directions ([#68](https://github.com/Kevin-the-llm/kevin-app/issues/68)) ([fcafe97](https://github.com/Kevin-the-llm/kevin-app/commit/fcafe97849917750d3e9c9f91a7a9035a1f82f1e))
+
 ## [0.16.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.15.0...v0.16.0) (2026-12-29)
 
 
