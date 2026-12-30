@@ -35,6 +35,7 @@ import 'nudges.dart';
 import 'offline_chats.dart';
 import 'offline_kevin.dart';
 import 'offline_model.dart';
+import 'quick_clock.dart';
 import 'picture.dart';
 import 'proposal_card.dart';
 import 'reminders.dart';
@@ -1249,7 +1250,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     var reachedServer = false;
     try {
       if (sent.isEmpty && _hasOfflineKevin && await _isOutOfReach()) {
-        await _answerOffline(text);
+        if (!await _setClockOffline(text)) await _answerOffline(text);
         return;
       }
       // The weather or the house: about a second, without the model.
@@ -1314,6 +1315,25 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       return true;
     }
+  }
+
+  /// Sets the timer or the alarm that [ask] is about, without the model. False
+  /// when it is about something else.
+  Future<bool> _setClockOffline(String ask) async {
+    final answer = quickClock(ask);
+    if (answer == null) return false;
+    final askedAt = DateTime.now();
+    final problem = await runMusicSteps(answer.steps);
+    if (!mounted) return true;
+    await _keepOfflineTurn(
+      OfflineTurn(
+        question: ask,
+        answer: problem ?? answer.text,
+        askedAt: askedAt,
+        afterId: _lastSavedId,
+      ),
+    );
+    return true;
   }
 
   /// Lets the model on the phone answer [question], and keeps both on the

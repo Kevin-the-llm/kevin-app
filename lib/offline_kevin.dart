@@ -8,10 +8,15 @@ const _instruction =
     'one to four short sentences, in the language of the question. When you '
     'are not sure of a fact, say so. '
     "The phone has no connection now. So you can't look at the web, the "
-    'weather or the news, control anything in the house, set timers, alarms or '
-    'reminders, or see or change the calendar, tasks, emails or messages. Only '
-    'when the person asks for one of these, say that it needs a connection. '
-    'Never say that you did it.';
+    'weather or the news, control anything in the house, set reminders, or see '
+    'or change the calendar, tasks, emails or messages. Only when the person '
+    'asks for one of these, say that it needs a connection. '
+    'Timers and alarms need no connection, but the app sets them, not you. When '
+    'the person asks to set one, tell them to write "set a timer for 5 minutes" or "set an '
+    'alarm for 7:30 am", with their own time. When the person asks to stop or '
+    'check one, tell them to open the clock app. For a reminder, offer a timer '
+    'instead. '
+    'Never say that you did any of this.';
 
 const _weekdays = [
   'Monday',
