@@ -1353,6 +1353,27 @@ class Api {
     mayRepeat: idempotencyKey != null,
   );
 
+  String? _tasksBase;
+
+  /// Kevin Tasks' address, from the chat server's list. Asked once.
+  Future<String> _tasksAddress() async {
+    final known = _tasksBase;
+    if (known != null) return known;
+    final listed = listedAddress(await serverList(), 'tasks');
+    if (listed == null) {
+      throw ApiError(503, 'This Kevin server has no Kevin Tasks.');
+    }
+    return _tasksBase = listed;
+  }
+
+  /// One call to Kevin Tasks with this person's login.
+  Future<dynamic> tasks(String method, String path) async => _call(
+    method,
+    path,
+    at: await _tasksAddress(),
+    notAllowed: ApiError(403, 'This account may not use Kevin Tasks.'),
+  );
+
   String? _mailBase;
 
   /// Kevin Email's address, from the chat server's list. Asked once.

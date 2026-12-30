@@ -9,8 +9,10 @@ import 'package:kevin_shared_login/kevin_shared_login.dart';
 
 import 'api.dart';
 import 'borrowed_login.dart';
+import 'day_copy.dart';
 import 'home_ca.dart';
 import 'nudges.dart';
+import 'offline_chats.dart';
 import 'store.dart';
 
 /// The line to the other Kevin apps. main() sets it; a test has none, or its own.
@@ -33,6 +35,9 @@ Future<Api?> savedApi() async {
   }
   return apiWithStore(server, cookie: cookie, borrowedLogin: borrowedLogin);
 }
+
+/// True when the phone holds a login, this app's own or a borrowed one.
+Future<bool> isSignedIn() async => (await savedApi())?.hasLogin ?? false;
 
 /// An [Api] that saves its login on the phone.
 Api apiWithStore(
@@ -153,5 +158,7 @@ Future<void> _signOutWithoutScreen() async {
   final api = await savedApi();
   if (api == null || !api.hasLogin) return;
   await api.logout();
+  await forgetOfflineChats();
+  await forgetDayCopy();
   await stopNudges();
 }

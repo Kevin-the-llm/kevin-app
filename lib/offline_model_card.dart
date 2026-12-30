@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'day_copy.dart';
 import 'look.dart';
 import 'offline_model.dart';
 
@@ -67,6 +68,7 @@ class _OfflineModelCardState extends State<OfflineModelCard> {
   Future<void> _turnOff() async {
     if (!await _mayDelete()) return;
     await OfflineModel.turnOff();
+    await forgetDayCopy();
     if (!mounted) return;
     setState(() => startTrouble = '');
     await _look();
