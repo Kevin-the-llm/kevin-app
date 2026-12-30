@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
+import 'package:kevin/music.dart';
 import 'package:kevin/offline_chats.dart';
 import 'package:kevin/offline_kevin.dart';
 import 'package:kevin/settings.dart';
@@ -125,6 +126,40 @@ void main() {
       (await offlineChats()).single.turns.single.answer,
       'About seven minutes.',
     );
+  });
+
+  testWidgets('a timer is set in the clock app, without the model', (t) async {
+    useSecureBox();
+    final steps = <MusicStep>[];
+    final realRunMusic = runMusic;
+    addTearDown(() => runMusic = realRunMusic);
+    runMusic = (step) async {
+      steps.add(step);
+      return null;
+    };
+    final model = FakeModel(t)..plugIn();
+    final home = FakeHome();
+    await t.pumpWidget(chat(home));
+    await ask(t, 'Set a timer for 5 minutes');
+
+    expect(steps.single.action, 'timer');
+    expect(steps.single.mode, '300');
+    expect(find.textContaining('now has a timer of 5 minutes'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
+    expect(model.questions, isEmpty);
+    expect(home.sent, isEmpty);
+  });
+
+  testWidgets('a timer that was not set is not called set', (t) async {
+    useSecureBox();
+    final realRunMusic = runMusic;
+    addTearDown(() => runMusic = realRunMusic);
+    runMusic = (step) async => 'A clock app is not on this device.';
+    FakeModel(t).plugIn();
+    await t.pumpWidget(chat(FakeHome()));
+    await ask(t, 'Set a timer for 5 minutes');
+    expect(find.text('A clock app is not on this device.'), findsOneWidget);
+    expect(find.textContaining('now has a timer'), findsNothing);
   });
 
   testWidgets('his words show while he still writes', (t) async {

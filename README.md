@@ -207,6 +207,10 @@ answer within 5 seconds, the phone answers, and the answer has the mark
 the chat and the model: no weather, no lights, no calendar, and no photos. He
 can be wrong more often than Kevin at home, and the first answer takes longer.
 
+Timers and alarms work too, in plain words like "set a timer for 5 minutes",
+"set an alarm for 7:30 am" or "wake me up at 6". Fixed rules set them in the
+phone's clock app, not the model, so the time is right or nothing is set.
+
 Offline chats stay on this phone, in the "Offline" list on the Chats page: the
 newest 30. Signing out deletes them. The server never sees them, so Kevin at
 home does not know what was said offline.
@@ -306,6 +310,7 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/offline_model.dart`: turns the model for offline answers on and off.
 - `lib/offline_model_card.dart`: its switch on the settings page.
 - `lib/offline_kevin.dart`: what offline Kevin is told with each question.
+- `lib/quick_clock.dart`: timers and alarms without a connection.
 - `lib/offline_chats.dart`: the chats with him, kept on the phone.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
