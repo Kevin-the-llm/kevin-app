@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.17.0...v0.18.0) (2026-12-30)
+
+
+### Features
+
+* share the login with Kevin Maps ([#70](https://github.com/Kevin-the-llm/kevin-app/issues/70)) ([2f4dd97](https://github.com/Kevin-the-llm/kevin-app/commit/2f4dd977f51b372d4a13ac47d7d4233304dabfe9))
+
 ## [0.17.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.16.0...v0.17.0) (2026-12-30)
 
 
