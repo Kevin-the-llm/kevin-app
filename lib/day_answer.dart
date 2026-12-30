@@ -169,28 +169,30 @@ String _remindersPart(
   DayCopy copy,
   DateTime now,
 ) {
-  final firstDay = ask.firstDay;
-  final wanted = <String>[];
+  final firstDay = ask.firstDay ?? now;
+  // Without a day the question is about all reminders.
+  final endDay = ask.firstDay == null
+      ? null
+      : DateTime(firstDay.year, firstDay.month, firstDay.day + ask.dayCount);
+  final lines = <String>[];
   for (final reminder in copy.reminders) {
     final at = reminder.at;
-    if (at.isBefore(now)) continue;
-    if (firstDay != null) {
-      final endDay = DateTime(
-        firstDay.year,
-        firstDay.month,
-        firstDay.day + ask.dayCount,
-      );
-      if (at.isBefore(firstDay) || !at.isBefore(endDay)) continue;
-    }
+    if (at.isBefore(now) || at.isBefore(firstDay)) continue;
+    if (endDay != null && !at.isBefore(endDay)) continue;
     final time = '${_dayName(context, at)}, ${_time(context, at)}';
-    wanted.add('- $time: ${_plain(reminder.text)}');
+    lines.add('- $time: ${_plain(reminder.text)}');
   }
+  final parts = <String>[];
+  if (lines.isNotEmpty) parts.add('**Reminders**\n\n${lines.join('\n')}');
   final savedUntil = copy.savedAt.add(const Duration(days: _reminderDays));
-  if (firstDay != null && firstDay.isAfter(savedUntil)) {
-    return 'Reminders are saved only until ${_dayName(context, savedUntil)}.';
+  if (lines.isEmpty && firstDay.isBefore(savedUntil)) {
+    parts.add('No reminders.');
   }
-  if (wanted.isEmpty) return 'No reminders.';
-  return '**Reminders**\n\n${wanted.join('\n')}';
+  if (endDay == null || endDay.isAfter(savedUntil)) {
+    final lastDay = _dayName(context, savedUntil);
+    parts.add('Reminders are saved only until $lastDay.');
+  }
+  return parts.join('\n\n');
 }
 
 String _dayName(BuildContext context, DateTime day) =>

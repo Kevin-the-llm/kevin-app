@@ -372,6 +372,29 @@ void main() {
       );
     });
 
+    testWidgets('it says when some days have no saved reminders', (t) async {
+      final copy = copyWith(
+        reminders: [Reminder('r', DateTime(2027, 1, 5, 9), 'Call mom')],
+      );
+      expect(
+        await answerTo(t, 'what are my reminders next week', copy),
+        startsWith(
+          '**Reminders**\n\n- Tue, Jan 5, 9:00 AM: Call mom\n\n'
+          'Reminders are saved only until Wed, Jan 6.',
+        ),
+      );
+      expect(
+        await answerTo(t, 'what are my reminders next week', copyWith()),
+        startsWith(
+          'No reminders.\n\nReminders are saved only until Wed, Jan 6.',
+        ),
+      );
+      expect(
+        await answerTo(t, 'what are my reminders tomorrow', copyWith()),
+        startsWith('No reminders.\n\nSaved on this phone'),
+      );
+    });
+
     testWidgets('without a copy it says so', (t) async {
       expect(
         await answerTo(t, 'any events tomorrow', null),
