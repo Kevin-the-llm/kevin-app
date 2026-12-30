@@ -17,6 +17,9 @@ import io.flutter.plugin.common.MethodChannel
  *
  * The settings page sets the wake word through it ("wake_word", WakeWord.kt).
  *
+ * The settings page also turns offline Kevin on and off through it
+ * ("offline_model", OfflineModel.kt).
+ *
  * Setup asks it for the certificate authorities the person added to the
  * phone ("certificates", PhoneCertificates.kt). */
 class MainActivity : KevinActivity() {
@@ -55,6 +58,8 @@ class MainActivity : KevinActivity() {
             }
         MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/wake_word")
             .setMethodCallHandler { call, result -> wakeWord(call, result) }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/offline_model")
+            .setMethodCallHandler { call, result -> offlineModel(call, result) }
         MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/certificates")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -85,6 +90,21 @@ class MainActivity : KevinActivity() {
             }
             "talkEnded" -> {
                 WakeWord.talkEnded(TALK)
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    /* The offline Kevin switch on the settings page (lib/offline_model.dart). */
+    private fun offlineModel(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "isSupported" -> result.success(OfflineModel.isSupported(this))
+            "status" -> result.success(OfflineModel.status(this))
+            "start" -> result.success(
+                OfflineModel.start(this, call.argument<Boolean>("mayUseMobileData") ?: false))
+            "turnOff" -> {
+                OfflineModel.turnOff(this)
                 result.success(null)
             }
             else -> result.notImplemented()

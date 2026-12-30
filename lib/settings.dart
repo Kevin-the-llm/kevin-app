@@ -3,7 +3,7 @@
 //
 // The page has, from top to bottom: reading answers out loud, the look,
 // nudges on this phone and the muted words, Kevin's memory, the camera and the microphone,
-// "Hey Kevin", voices, the account with the
+// "Hey Kevin", offline Kevin, voices, the account with the
 // server address and Sign out, and the app version. Each choice is saved on
 // the phone (store.dart). The muted words live on the server.
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +15,8 @@ import 'demo_api.dart';
 import 'look.dart';
 import 'memory.dart';
 import 'nudges.dart';
+import 'offline_model.dart';
+import 'offline_model_card.dart';
 import 'reminders.dart';
 import 'shared_login.dart';
 import 'store.dart';
@@ -689,6 +691,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   if (!ownersOnly) _placeCard(),
                   _partsCard(),
                   if (canHearWakeWord) _wakeWordCard(),
+                  if (showsOfflineKevin) const OfflineModelCard(),
                   _voiceCard(),
                   _accountCard(),
                   _aboutCard(),

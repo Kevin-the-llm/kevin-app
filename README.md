@@ -284,11 +284,15 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/choice_row.dart`: one of several things that fit, on a card.
 - `lib/event_time.dart`: the day and time of an event, in words.
 - `lib/notifications.dart`: how the app shows a notification.
+- `lib/offline_model.dart`: turns the model for offline answers on and off.
+- `lib/offline_model_card.dart`: its switch on the settings page. Hidden until
+  Kevin can chat offline; build with `--dart-define=OFFLINE_KEVIN=true` to see it.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.
 - `android/.../KevinWidget.kt`: the two home screen widgets.
 - `android/.../KevinVoiceService.kt`: Kevin as the assistant, and when he
   listens for "Hey Kevin".
+- `android/.../OfflineModel.kt`: downloads that model, checks it and deletes it.
 - `tool/wake_word/`: how the "Hey Kevin" model was made.
 
 ## Kevin, the octopus
