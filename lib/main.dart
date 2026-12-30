@@ -21,6 +21,9 @@ import 'package:kevin_shared_login/kevin_shared_login.dart';
 import 'act_at_once.dart';
 import 'api.dart';
 import 'app_card_view.dart';
+import 'day_answer.dart';
+import 'day_ask.dart';
+import 'day_copy.dart';
 import 'demo_api.dart';
 import 'errands.dart';
 import 'home_ca.dart';
@@ -276,7 +279,10 @@ class _GateState extends State<Gate> {
     if (_isVisible && !wasVisible) {
       _lookForLogin();
       final listening = _listening;
-      if (listening != null) unawaited(refreshReminders(listening));
+      if (listening != null) {
+        unawaited(refreshReminders(listening));
+        unawaited(refreshDayCopy(listening));
+      }
     }
   }
 
@@ -336,6 +342,7 @@ class _GateState extends State<Gate> {
     _listening = null;
     ChatScreen.clearDrafts();
     forgetOfflineChats().ignore();
+    forgetDayCopy().ignore();
     stopNudges();
     // A load that still ran when the app closed can get here late.
     if (!mounted) return;
@@ -1253,7 +1260,9 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     var reachedServer = false;
     try {
       if (sent.isEmpty && _hasOfflineKevin && await _isOutOfReach()) {
-        if (!await _setClockOffline(text)) await _answerOffline(text);
+        if (await _setClockOffline(text)) return;
+        if (await _showDayOffline(text)) return;
+        await _answerOffline(text);
         return;
       }
       // The weather or the house: about a second, without the model.
@@ -1305,6 +1314,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _lookForOfflineKevin() async {
     final model = await OfflineModel.status();
     _hasOfflineKevin = model.state == OfflineModelState.ready;
+    if (_hasOfflineKevin) unawaited(refreshDayCopy(widget.api));
   }
 
   /// True when home can't be reached. It is asked before a message goes out,
@@ -1339,6 +1349,40 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     return true;
   }
 
+  /// Answers a question about the calendar, tasks or reminders from the copy
+  /// on this phone. False when [question] is about something else.
+  Future<bool> _showDayOffline(String question) async {
+    final askedAt = DateTime.now();
+    final ask = readDayAsk(question, askedAt);
+    if (ask == null) return false;
+    final copy = await savedDayCopy();
+    if (!mounted) return true;
+    await _keepOfflineTurn(
+      OfflineTurn(
+        question: question,
+        answer: dayAnswer(context, ask, copy, askedAt),
+        askedAt: askedAt,
+        afterId: _lastSavedId,
+        isAboutDay: true,
+      ),
+    );
+    return true;
+  }
+
+  /// The chat without the answers about the day, which the model must not
+  /// retell.
+  List<Message> get _messagesForModel {
+    final hiddenIds = <String>{};
+    for (final turn in _offlineTurns) {
+      if (!turn.isAboutDay) continue;
+      hiddenIds.addAll([for (final message in turn.messages) message.id]);
+    }
+    return [
+      for (final message in messages)
+        if (!hiddenIds.contains(message.id)) message,
+    ];
+  }
+
   /// Lets the model on the phone answer [question], and keeps both on the
   /// phone.
   Future<void> _answerOffline(String question) async {
@@ -1349,7 +1393,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       final isWhole = await OfflineModel.answer(
         instruction: offlineInstruction(askedAt),
-        history: offlineHistory(messages),
+        history: offlineHistory(_messagesForModel),
         question: question,
         onPiece: (piece) {
           words.write(piece);

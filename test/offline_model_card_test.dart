@@ -2,9 +2,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/offline_model_card.dart';
+import 'package:kevin/store.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens_test.dart' show app;
+
+import 'store_upgrade_test.dart' show useSecureBox;
 
 const _sizeBytes = 3486040064;
 const _spaceBytes = 5786040064;
@@ -145,7 +148,11 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('turning it off asks first, then deletes the model', (t) async {
+  testWidgets('turning it off asks first, then deletes the model and the day', (
+    t,
+  ) async {
+    useSecureBox();
+    await Store.setDayCopy('{}');
     final phone = FakePhone(state: 'ready');
     await showCard(t, phone);
     await tapAndWait(t, find.byType(Switch));
@@ -156,5 +163,6 @@ void main() {
     await tapAndWait(t, find.text('Turn off'));
     expect(phone.callsOf('turnOff'), hasLength(1));
     expect(t.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(await Store.dayCopy(), isNull);
   });
 }

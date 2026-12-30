@@ -204,12 +204,21 @@ start, it takes about 5.8 GB. Turning it off deletes all of that.
 When you send a message, the app first asks if home is there. If there is no
 answer within 5 seconds, the phone answers, and the answer has the mark
 "Offline". Nothing leaves the phone then. Offline Kevin knows only what is in
-the chat and the model: no weather, no lights, no calendar, and no photos. He
+the chat and the model: no weather, no lights, and no photos. He
 can be wrong more often than Kevin at home, and the first answer takes longer.
 
 Timers and alarms work too, in plain words like "set a timer for 5 minutes",
 "set an alarm for 7:30 am" or "wake me up at 6". Fixed rules set them in the
 phone's clock app, not the model, so the time is right or nothing is set.
+
+Your day works in the same way: "what's on tomorrow?", "what's on my calendar
+this week?", "what are my tasks?" or "what are my reminders?". While offline
+Kevin is on, the app saves today and the next 14 days of events, all open tasks
+and the reminders of the coming week on this phone, sealed like the login. It
+does so about every 15 minutes, or only while you use the app when Kevin's
+notifications are off. The app writes these answers itself, with the time of the
+copy, and the model never sees them. Changing something still needs a
+connection. Turning offline Kevin off, or signing out, deletes the copy.
 
 Offline chats stay on this phone, in the "Offline" list on the Chats page: the
 newest 30. Signing out deletes them. The server never sees them, so Kevin at
@@ -311,6 +320,9 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/offline_model_card.dart`: its switch on the settings page.
 - `lib/offline_kevin.dart`: what offline Kevin is told with each question.
 - `lib/quick_clock.dart`: timers and alarms without a connection.
+- `lib/day_copy.dart`: the coming days, saved on the phone for offline Kevin.
+- `lib/day_ask.dart`: which questions about the day he understands.
+- `lib/day_answer.dart`: what he answers to them.
 - `lib/offline_chats.dart`: the chats with him, kept on the phone.
 - `lib/store.dart`: what the app remembers (server address, login cookie).
 - `lib/stage.dart`: Kevin's hill on the home screen, with the holiday acts.

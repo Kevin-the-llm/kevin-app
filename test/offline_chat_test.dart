@@ -1,17 +1,20 @@
 // The chat when home can't be reached: offline Kevin answers, and his chats
 // stay on the phone.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
+import 'package:kevin/day_copy.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/music.dart';
 import 'package:kevin/offline_chats.dart';
 import 'package:kevin/offline_kevin.dart';
 import 'package:kevin/settings.dart';
+import 'package:kevin/store.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens_test.dart' show FakeApi, app;
@@ -147,6 +150,30 @@ void main() {
     expect(find.textContaining('now has a timer of 5 minutes'), findsOneWidget);
     expect(find.text('Offline'), findsOneWidget);
     expect(model.questions, isEmpty);
+    expect(home.sent, isEmpty);
+  });
+
+  testWidgets('the day comes from the copy, and the model never gets it', (
+    t,
+  ) async {
+    useSecureBox();
+    final today = DateTime.now();
+    final copy = DayCopy(
+      savedAt: today,
+      events: const [],
+      tasks: const [DayTask(title: 'Buy bread')],
+      reminders: const [],
+    );
+    await Store.setDayCopy(jsonEncode(copy));
+    final model = FakeModel(t)..plugIn();
+    final home = FakeHome();
+    await t.pumpWidget(chat(home));
+    await ask(t, 'What are my tasks?');
+    expect(find.textContaining('Buy bread'), findsOneWidget);
+    expect(model.questions, isEmpty);
+
+    await ask(t, 'How long do I boil an egg?');
+    expect(model.questions.single['history'], isEmpty);
     expect(home.sent, isEmpty);
   });
 

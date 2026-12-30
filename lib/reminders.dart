@@ -98,7 +98,7 @@ Future<bool> refreshReminders(Api api) async {
   if (!_canRing || await Store.nudgesOff()) return false;
   try {
     // The demo has no saved login, so it sets no alarms.
-    if (!await _isSignedIn()) return false;
+    if (!await isSignedIn()) return false;
     final listed = await api.reminders();
     return await Store.alone(() => _setAlarms(listed));
   } catch (_) {
@@ -107,12 +107,9 @@ Future<bool> refreshReminders(Api api) async {
   }
 }
 
-/// True when the phone holds a login, this app's own or a borrowed one.
-Future<bool> _isSignedIn() async => (await savedApi())?.hasLogin ?? false;
-
 Future<bool> _setAlarms(List<Reminder> listed) async {
   // A sign-out or "nudges off" while the server answered wins.
-  if (await Store.nudgesOff() || !await _isSignedIn()) return false;
+  if (await Store.nudgesOff() || !await isSignedIn()) return false;
   final seen = await Store.seenReminders();
   final plan = planReminders(listed, seen, DateTime.now());
   await prepareNotifications(_channel);

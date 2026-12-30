@@ -22,6 +22,7 @@ import 'package:kevin_shared_login/kevin_shared_login.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'api.dart';
+import 'day_copy.dart';
 import 'demo_api.dart';
 import 'home_ca.dart';
 import 'memory_questions.dart';
@@ -200,6 +201,7 @@ Future<void> _checkRemindersAndMemories() async {
     return;
   }
   await refreshReminders(api);
+  await refreshDayCopy(api);
   await askAboutMemories(api);
   await askAboutTasks(api, onButton: answerFromNotification);
 }

@@ -83,13 +83,13 @@ final _wakePattern = RegExp('^wake me(?: up)? at $_time');
 /// The answer to a plain timer or alarm ask, with the clock app's step in it.
 /// Null for anything else, and for any doubt.
 QuickAnswer? quickClock(String text) {
-  final ask = _clean(text);
+  final ask = plainWords(text);
   if (ask.isEmpty || ask.length > _longestAsk) return null;
   return _timer(ask) ?? _alarm(ask);
 }
 
 /// Lower case, "6.30 p.m." as "6:30 pm", no other signs, no "hey Kevin".
-String _clean(String text) {
+String plainWords(String text) {
   final plain = text
       .toLowerCase()
       .replaceAllMapped(RegExp(r'\b([ap])\.\s?m\.?'), (m) => '${m[1]}m')

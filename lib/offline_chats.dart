@@ -12,6 +12,7 @@ class OfflineTurn {
     required this.answer,
     required this.askedAt,
     this.afterId,
+    this.isAboutDay = false,
   });
   final String question;
   final String answer;
@@ -20,6 +21,10 @@ class OfflineTurn {
   /// The server's message that this came after. Null at the start of a chat,
   /// and in a chat that was opened again.
   final String? afterId;
+
+  /// True for an answer from the copy of the day. The model never gets it, so
+  /// it can't retell a time wrong.
+  final bool isAboutDay;
 
   List<Message> get messages => [
     _message('question', question, fromUser: true),
@@ -41,12 +46,14 @@ class OfflineTurn {
     'question': question,
     'answer': answer,
     'asked_at': askedAt.toIso8601String(),
+    'about_day': isAboutDay,
   };
 
   static OfflineTurn fromJson(Map<String, dynamic> json) => OfflineTurn(
     question: json['question'] as String,
     answer: json['answer'] as String,
     askedAt: DateTime.parse(json['asked_at'] as String),
+    isAboutDay: json['about_day'] == true,
   );
 }
 
