@@ -26,6 +26,12 @@ android {
         versionName = flutter.versionName
     }
 
+    packaging {
+        // Compresses the native libraries. GitHub refuses files over 100 MB, and
+        // the F-Droid repo keeps the APK of every Kevin app there.
+        jniLibs.useLegacyPackaging = true
+    }
+
     buildTypes {
         release {
             // No signing here, on purpose: the release workflow signs the APK
