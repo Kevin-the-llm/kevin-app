@@ -214,27 +214,13 @@ void main() {
     expect(find.text('I like short answers'), findsOne);
   });
 
-  testWidgets('the home screen has a button for the memories', (t) async {
+  testWidgets('the settings page opens the memories', (t) async {
     useTallScreen(t);
-    var opened = 0;
-    Widget home(Api api) => app(
-      TodayScreen(
-        key: ValueKey(api),
-        api: api,
-        onSignedOut: () {},
-        onAsk: () {},
-        onOpenErrands: () {},
-        onOpenMemories: () => opened++,
-      ),
-    );
-    await t.pumpWidget(home(DemoApi()));
+    await t.pumpWidget(app(SettingsScreen(api: DemoApi(), onSignedOut: () {})));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Memories'));
+    await t.tap(find.text('What Kevin remembers'));
     await t.pumpAndSettle();
-    expect(opened, 1);
-    await t.pumpWidget(home(OldServerApi()));
-    await t.pumpAndSettle();
-    expect(find.byTooltip('Memories'), findsNothing);
+    expect(find.byType(MemoryScreen), findsOne);
   });
 
   testWidgets('the box stays open during a save', (t) async {
@@ -286,6 +272,7 @@ void main() {
     await t.pumpWidget(app(SettingsScreen(api: api, onSignedOut: () {})));
     await t.pumpAndSettle();
     expect(find.text("Kevin's memory"), findsNothing);
+    expect(find.text('What Kevin remembers'), findsNothing);
   });
 
   test('a memory from the server is read, and a broken one skipped', () {
