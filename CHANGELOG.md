@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.19.0...v0.20.0) (2026-12-30)
+
+
+### Features
+
+* move the diary and memories from the home screen to settings ([#75](https://github.com/Kevin-the-llm/kevin-app/issues/75)) ([e0f1068](https://github.com/Kevin-the-llm/kevin-app/commit/e0f1068b6d5333dfd021827dae53a9f9b82150ac))
+* see your calendar, tasks and reminders without a connection ([#77](https://github.com/Kevin-the-llm/kevin-app/issues/77)) ([0db158d](https://github.com/Kevin-the-llm/kevin-app/commit/0db158d018b19234b839eb850f1e1545df0b015d))
+* set timers and alarms without a connection ([#76](https://github.com/Kevin-the-llm/kevin-app/issues/76)) ([036e64f](https://github.com/Kevin-the-llm/kevin-app/commit/036e64fb2dfe82ecdfd7d92712595b809b27e02c))
+
 ## [0.19.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.18.0...v0.19.0) (2026-12-30)
 
 
