@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.18.0...v0.19.0) (2026-12-30)
+
+
+### Features
+
+* chat with Kevin without a connection ([#73](https://github.com/Kevin-the-llm/kevin-app/issues/73)) ([78a3be6](https://github.com/Kevin-the-llm/kevin-app/commit/78a3be608a176553ff8919279a649e82c8a0bfc1))
+
 ## [0.18.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.17.0...v0.18.0) (2026-12-30)
 
 
