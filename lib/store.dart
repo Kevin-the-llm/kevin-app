@@ -24,6 +24,7 @@ class Store {
   static const _reminders = 'reminders-seen';
   static const _notUseful = 'reminders-not-useful';
   static const _askedMemories = 'memories-asked', _askedTasks = 'tasks-asked';
+  static const _seenErrands = 'errands-seen';
   static const _offlineChats = 'offline-chats', _dayCopy = 'day-copy';
   static const _micOff = 'mic-off', _cameraOff = 'camera-off';
 
@@ -292,6 +293,16 @@ class Store {
 
   static Future<void> setAskedTasks(Set<String> ids) =>
       _s.write(key: _askedTasks, value: ids.join(','));
+
+  /// The errands this person has seen on "Kevin watches", by id
+  /// (errands.dart).
+  static Future<Set<String>> seenErrands() async {
+    final ids = await _readOrNull(_seenErrands) ?? '';
+    return ids.split(',').where((id) => id.isNotEmpty).toSet();
+  }
+
+  static Future<void> setSeenErrands(Set<String> ids) =>
+      _writeOrSkip(_seenErrands, ids.join(','));
 
   static Future<void> setPushSeen(Map<String, String> v) =>
       _s.write(key: _seen, value: jsonEncode(v));

@@ -185,7 +185,7 @@ class SquareButton extends StatelessWidget {
     final k = KevinColors.of(context);
     // One label for a screen reader: the name, then the number on the badge.
     // Without it, Android reads only the badge's "1".
-    final label = count > 0 ? '$tooltip, $count waiting' : tooltip;
+    final label = count > 0 ? '$tooltip, $count new' : tooltip;
     return Semantics(
       container: true,
       button: true,

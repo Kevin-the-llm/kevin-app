@@ -4,11 +4,25 @@
 //   Now     what Kevin watches for this person; each can be undone
 //   Diary   everything the errand server did for this person, newest first.
 //           A to-do or calendar entry can be undone; a nudge can be muted.
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
+import 'store.dart';
+
+/// The [errands] this person has not seen on "Kevin watches" yet.
+Future<List<Errand>> newErrands(List<Errand> errands) async {
+  final seen = await Store.seenErrands();
+  return errands.where((errand) => !seen.contains(errand.id)).toList();
+}
+
+/// Remembers that this person has seen [errands]. Ones no longer listed are
+/// forgotten, so the saved list stays short.
+Future<void> markErrandsSeen(List<Errand> errands) =>
+    Store.setSeenErrands({for (final errand in errands) errand.id});
 
 class WatchScreen extends StatefulWidget {
   const WatchScreen({
@@ -251,6 +265,7 @@ class _ErrandsState extends _ListState<ErrandsScreen, Errand> {
   Future<List<Errand>> fetch() async {
     final list = await widget.api.errands();
     widget.onCount?.call(list.length);
+    unawaited(markErrandsSeen(list));
     return list;
   }
 
