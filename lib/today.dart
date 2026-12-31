@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'errands.dart';
 import 'found_task.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
@@ -63,7 +64,10 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   List<String> proposalCards = [];
 
   List<ActivityItem> news = [];
-  int watching = 0;
+  List<Errand> watching = [];
+
+  /// The number on the Errands button.
+  int newErrandCount = 0;
   bool loaded = false, offline = false;
 
   /// False when the chat server does not answer either, so a chat cannot
@@ -145,7 +149,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         questions = q;
-        watching = e.length;
+        watching = e;
         news = [
           for (final row in a)
             if ((row.what == 'nudge' || row.what == 'fired') &&
@@ -155,6 +159,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
         loaded = true;
         offline = false;
       });
+      unawaited(_countNewErrands());
     } on NotForThisAccount {
       // Not an owner's account: no errands, nothing to show, nothing wrong.
       if (mounted) {
@@ -168,6 +173,12 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     } catch (_) {
       await _showOffline();
     }
+  }
+
+  /// On its own, so a slow phone storage does not hold up the home screen.
+  Future<void> _countNewErrands() async {
+    final unseen = await newErrands(watching);
+    if (mounted) setState(() => newErrandCount = unseen.length);
   }
 
   /// The memories that wait for a yes. Every account can have them.
@@ -307,6 +318,14 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     if (mounted) await load();
   }
 
+  /// Opening the list is seeing it, even when it then fails to load.
+  Future<void> _openErrands() async {
+    setState(() => newErrandCount = 0);
+    // Empty before the first load: saving that would forget what was seen.
+    if (watching.isNotEmpty) unawaited(markErrandsSeen(watching));
+    await _go(widget.onOpenErrands);
+  }
+
   String get _hello {
     final h = DateTime.now().hour;
     return h < 12
@@ -393,8 +412,8 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                     SquareButton(
                       Icons.checklist,
                       tooltip: 'Errands',
-                      count: watching,
-                      onTap: () => _go(widget.onOpenErrands),
+                      count: newErrandCount,
+                      onTap: _openErrands,
                     ),
                     const SizedBox(width: 10),
                     SquareButton(

@@ -25,6 +25,8 @@ import 'package:kevin/today.dart';
 import 'package:kevin/video.dart';
 import 'package:kevin/voice.dart';
 
+import 'store_upgrade_test.dart' show useSecureBox;
+
 class FakeApi extends Api {
   FakeApi() : super('https://chat.example', refreshCookie: 'refreshToken=x');
 
@@ -1238,9 +1240,10 @@ void main() {
     expect(api.muted, ['picnic']);
   });
 
-  testWidgets('the home screen shows the question and how many wait', (
+  testWidgets('the home screen shows the question and how many are new', (
     t,
   ) async {
+    useSecureBox();
     await t.pumpWidget(app(HomeScreen(api: FakeApi(), onSignedOut: () {})));
     await t.pumpAndSettle();
     expect(find.text('1'), findsOneWidget); // the number on the Errands button
@@ -2261,7 +2264,7 @@ void main() {
         ),
       ),
     );
-    expect(find.bySemanticsLabel('Errands, 1 waiting'), findsOneWidget);
+    expect(find.bySemanticsLabel('Errands, 1 new'), findsOneWidget);
     expect(find.bySemanticsLabel('1'), findsNothing);
     semantics.dispose();
   });
