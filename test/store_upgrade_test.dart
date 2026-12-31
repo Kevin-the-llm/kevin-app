@@ -120,4 +120,18 @@ void main() {
     expect(await Store.micOff(), isTrue);
     expect(await Store.cameraOff(), isTrue);
   });
+
+  test('the one shown nudge that an older app saved still counts', () async {
+    final box = useSecureBox();
+    box['push-seen'] = '{"t-me":"abc"}';
+    expect(await Store.pushSeen(), {
+      't-me': ['abc'],
+    });
+
+    const shown = {
+      't-me': ['abc', 'def'],
+    };
+    await Store.setPushSeen(shown);
+    expect(await Store.pushSeen(), shown);
+  });
 }
