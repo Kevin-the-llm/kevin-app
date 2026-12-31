@@ -655,14 +655,19 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       });
       // Never before the lock check above.
       unawaited(actAtOnce(api, _proposals));
-      await _speak(answer, turn);
+      final steps = _music;
+      _music = const [];
+      // Before the speech: a timer must not start late, or never when the
+      // person stops Kevin.
+      final clockProblem = await runClockSteps(steps);
+      if (turn != _turn) return;
+      if (clockProblem != null) _show(() => trouble = clockProblem);
+      await _speak(answer, turn, keepTrouble: clockProblem != null);
       if (turn != _turn) return;
       // Music fills the room: the phone would hear it as talk. So when music
       // starts (or another app comes to the front), the spoken talk ends.
-      final steps = _music;
-      _music = const [];
       if (steps.isNotEmpty) {
-        final no = await runMusicSteps(steps);
+        final no = await runStepsAfterSpeech(steps);
         if (no != null) {
           _show(() => trouble = no);
         } else if (steps.any((s) => s.starts)) {
@@ -860,8 +865,13 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   }
 
   /// Says the answer, one sentence after the other. The sound of the next
-  /// sentence is made while this one plays.
-  Future<void> _speak(String answer, int turn) async {
+  /// sentence is made while this one plays. [keepTrouble]: a timer was not
+  /// set, and those words matter more than why there is no sound.
+  Future<void> _speak(
+    String answer,
+    int turn, {
+    required bool keepTrouble,
+  }) async {
     final parts = sentences(answer);
     Future<Uint8List>? next = parts.isEmpty ? null : api.say(parts[0]);
     for (var i = 0; i < parts.length && next != null; i++) {
@@ -874,11 +884,13 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         await device.play(sound);
       } catch (_) {
         // The answer is on the screen. Say why there is no sound, and go on.
-        _show(
-          () => trouble =
-              'I could not play the sound. '
-              'My answer is on the screen.',
-        );
+        if (!keepTrouble) {
+          _show(
+            () => trouble =
+                'I could not play the sound. '
+                'My answer is on the screen.',
+          );
+        }
         return;
       }
       if (turn != _turn) return;
