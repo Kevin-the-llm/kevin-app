@@ -35,6 +35,8 @@ import 'proposal_card.dart';
 import 'reminders.dart';
 import 'settings.dart';
 import 'wake_word.dart';
+import 'place_card.dart';
+import 'place_card_view.dart';
 import 'weather_card.dart';
 import 'weather_card_view.dart';
 
@@ -369,6 +371,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// The weather card of Kevin's answer, and of the one on its way.
   WeatherCard? weather, _weather;
 
+  /// The place card of Kevin's answer, and of the one on its way.
+  PlaceCard? place, _place;
+
   /// What Kevin wants to do, from the shown answer and the one on its way.
   List<String> proposals = const [], _proposals = const [];
   late String? _chat = widget.conversationId;
@@ -634,6 +639,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         said = '';
         apps = const [];
         weather = null;
+        place = null;
         proposals = const [];
       });
       if (saysGoodbye(words)) return await _bye(turn);
@@ -650,6 +656,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         said = answer;
         apps = _apps;
         weather = _weather;
+        place = _place;
         proposals = _proposals;
         state = VoiceState.speaking;
       });
@@ -764,6 +771,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     _tools = const [];
     _apps = const [];
     _weather = null;
+    _place = null;
     _proposals = const [];
   }
 
@@ -832,6 +840,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         _tools = said.tools;
         _apps = const [];
         _weather = said.weather;
+        _place = null;
         _proposals = const [];
         return said.text;
       }
@@ -856,6 +865,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     _tools = last.tools;
     _apps = last.apps;
     _weather = last.weather;
+    _place = last.place;
     _proposals = last.proposals;
     // "Turn on the lights" goes to the Home list (home_chats.dart).
     unawaited(
@@ -953,6 +963,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       said = '';
       apps = const [];
       weather = null;
+      place = null;
       proposals = const [];
       trouble = '';
     });
@@ -968,7 +979,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final typing = state == VoiceState.typing;
     // The weather card is taller than a store card, and its hours are at the
     // bottom of it. A proposal has its buttons there.
-    final hasTallCard = weather != null || proposals.isNotEmpty;
+    final hasTallCard =
+        weather != null || place != null || proposals.isNotEmpty;
     final cardShare = hasTallCard ? 0.52 : 0.32;
     final kevin = busy
         ? const KevinThinking(size: 140)
@@ -1074,6 +1086,11 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: WeatherCardView(weather!),
+                      ),
+                    if (place != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: PlaceCardView(api, place!, onOpened: _close),
                       ),
                     for (final id in proposals)
                       Padding(
@@ -1384,6 +1401,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
                           Text(said, style: text.titleMedium),
                           if (apps.isNotEmpty ||
                               weather != null ||
+                              place != null ||
                               proposals.isNotEmpty)
                             const SizedBox(height: 10),
                           // The talk ends when the store comes to the front,
@@ -1391,6 +1409,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
                           for (final a in apps)
                             AppCardView(a, onOpened: _close),
                           if (weather != null) WeatherCardView(weather!),
+                          if (place != null)
+                            PlaceCardView(api, place!, onOpened: _close),
                           for (final id in proposals)
                             ProposalCard(api, id, key: ValueKey(id)),
                         ],
