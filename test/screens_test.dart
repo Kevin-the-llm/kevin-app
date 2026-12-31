@@ -15,6 +15,7 @@ import 'package:kevin/home_chats.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/look.dart';
 import 'package:kevin/main.dart';
+import 'package:kevin/music.dart';
 import 'package:kevin/nudges.dart';
 import 'package:kevin/photo.dart';
 import 'package:kevin/picture.dart';
@@ -71,6 +72,9 @@ class FakeApi extends Api {
 
   /// Store cards in Kevin's next answer (find_app).
   List<AppCard> nextApps = const [];
+
+  /// What Kevin's next answer asks of the apps on this phone.
+  List<MusicStep> nextMusic = const [];
 
   int emptyReads = 0; // how many reads show the last reply with no text yet
   int reads = 0;
@@ -222,6 +226,7 @@ class FakeApi extends Api {
         pictures: const [],
         failed: false,
         apps: nextApps,
+        music: nextMusic,
       ),
     );
     return id;
@@ -1441,6 +1446,38 @@ void main() {
     expect(api.spokenSent, ['How are you today?']);
     expect(api.saidOutLoud.join(' '), contains('Reply to: How are you today?'));
     expect(speaker.played.join(' '), contains('Reply to: How are you today?'));
+  });
+
+  testWidgets('with the speaker on, a timer is set before the answer is read', (
+    t,
+  ) async {
+    final speaker = QuietSpeaker();
+    VoiceScreen.device = () => speaker;
+    addTearDown(() => VoiceScreen.device = PhoneVoice.new);
+    fakePhoneStorage(t)['aloud'] = '1';
+    final playedWhenSet = <int>[];
+    final realRunMusic = runMusic;
+    runMusic = (step) async {
+      playedWhenSet.add(speaker.played.length);
+      return null;
+    };
+    addTearDown(() => runMusic = realRunMusic);
+    final api = FakeApi()
+      ..quickAnswers['Set a timer for 5 minutes'] = const QuickAnswer(
+        'A timer of 5 minutes.',
+        'clock',
+        form: '{"device": "clock", "do": "timer", "seconds": 300}',
+      );
+    await t.pumpWidget(
+      app(ChatScreen(api: api, conversation: null, onSignedOut: () {})),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Set a timer for 5 minutes');
+    await t.pump();
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(playedWhenSet, [0]);
+    expect(speaker.played, ['A timer of 5 minutes.']);
   });
 
   testWidgets('a chat that only switched things goes to the Home list', (

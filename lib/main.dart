@@ -1016,8 +1016,9 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     } catch (_) {
       if (turn == _spoken && mounted) {
+        // A timer that was not set matters more, so its words stay.
         setState(
-          () => error =
+          () => error ??=
               'I could not play the sound. '
               'My answer is on the screen.',
         );
@@ -1025,11 +1026,14 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// What comes after a new answer: read it out loud, then the music.
+  /// What comes after a new answer: set its timers and alarms, read it out
+  /// loud, then the music.
   Future<void> _afterAnswer(Message last) async {
-    if (aloud) await _readAloud(last.text);
+    final clockProblem = await runClockSteps(last.music);
+    if (clockProblem != null && mounted) setState(() => error = clockProblem);
+    if (aloud && mounted) await _readAloud(last.text);
     if (last.music.isNotEmpty && mounted) {
-      final no = await runMusicSteps(last.music);
+      final no = await runStepsAfterSpeech(last.music);
       if (no != null && mounted) setState(() => error = no);
     }
   }

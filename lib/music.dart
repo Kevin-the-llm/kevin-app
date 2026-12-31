@@ -44,6 +44,10 @@ class MusicStep {
   bool get starts =>
       action == 'play' || action == 'resume' || action == 'navigate';
 
+  /// The clock app does it in the background and makes no sound yet, so it
+  /// does not wait until Kevin has finished speaking.
+  bool get isForClock => action == 'timer' || action == 'alarm';
+
   @override
   bool operator ==(Object other) =>
       other is MusicStep &&
@@ -160,6 +164,16 @@ Future<String?> runMusicSteps(List<MusicStep> steps) async {
   }
   return null;
 }
+
+/// Sets the timers and alarms of one answer, and leaves its other steps.
+/// Returns the first problem, or null.
+Future<String?> runClockSteps(List<MusicStep> steps) =>
+    runMusicSteps(steps.where((step) => step.isForClock).toList());
+
+/// Does the steps of one answer that wait until Kevin has finished speaking.
+/// Returns the first problem, or null.
+Future<String?> runStepsAfterSpeech(List<MusicStep> steps) =>
+    runMusicSteps(steps.where((step) => !step.isForClock).toList());
 
 // --- the phone itself, for the assistant panel (voice.dart) -------------------
 

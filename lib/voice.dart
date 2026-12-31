@@ -655,14 +655,19 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       });
       // Never before the lock check above.
       unawaited(actAtOnce(api, _proposals));
+      final steps = _music;
+      _music = const [];
+      // Before the speech: a timer must not start late, or never when the
+      // person stops Kevin.
+      final clockProblem = await runClockSteps(steps);
+      if (turn != _turn) return;
+      if (clockProblem != null) _show(() => trouble = clockProblem);
       await _speak(answer, turn);
       if (turn != _turn) return;
       // Music fills the room: the phone would hear it as talk. So when music
       // starts (or another app comes to the front), the spoken talk ends.
-      final steps = _music;
-      _music = const [];
       if (steps.isNotEmpty) {
-        final no = await runMusicSteps(steps);
+        final no = await runStepsAfterSpeech(steps);
         if (no != null) {
           _show(() => trouble = no);
         } else if (steps.any((s) => s.starts)) {
@@ -874,11 +879,14 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         await device.play(sound);
       } catch (_) {
         // The answer is on the screen. Say why there is no sound, and go on.
-        _show(
-          () => trouble =
-              'I could not play the sound. '
-              'My answer is on the screen.',
-        );
+        // A timer that was not set matters more, so its words stay.
+        if (trouble.isEmpty) {
+          _show(
+            () => trouble =
+                'I could not play the sound. '
+                'My answer is on the screen.',
+          );
+        }
         return;
       }
       if (turn != _turn) return;

@@ -379,25 +379,68 @@ void main() {
       expect(phone.listens, 2);
     });
 
-    testWidgets('a quick timer is said, then set in the clock app', (t) async {
+    /// Puts a fake in place of the phone's apps. -> the steps it was given.
+    List<MusicStep> recordSteps({String? problem}) {
       final ran = <MusicStep>[];
       final realRunMusic = runMusic;
       runMusic = (step) async {
         ran.add(step);
-        return null;
+        return problem;
       };
       addTearDown(() => runMusic = realRunMusic);
+      return ran;
+    }
+
+    void answerWithTimer() {
       api.heardQueue.add('Set a timer for 5 minutes');
       api.quickAnswers['Set a timer for 5 minutes'] = const QuickAnswer(
         'A timer of 5 minutes.',
         'clock',
         form: '{"device": "clock", "do": "timer", "seconds": 300}',
       );
+    }
+
+    testWidgets('a timer is set while Kevin still talks, and only once', (
+      t,
+    ) async {
+      final ran = recordSteps();
+      answerWithTimer();
+      phone.hold = true;
       await open(t);
       await say(t);
       expect(api.spokenSent, isEmpty);
       expect(phone.played, ['A timer of 5 minutes.']);
+      expect(phone.listens, 1); // he still talks
       expect(ran, [const MusicStep('timer', '', '300')]);
+      await phone.stopPlaying(); // the end of the sound
+      await t.pump(const Duration(milliseconds: 20));
+      expect(phone.listens, 2);
+      expect(ran, hasLength(1));
+    });
+
+    testWidgets('music still waits until Kevin has finished', (t) async {
+      final ran = recordSteps();
+      api.heardQueue.add('Pause the music');
+      api.nextMusic = const [MusicStep('pause')];
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      expect(phone.played, ['Reply to: Pause the music']);
+      expect(ran, isEmpty);
+      await phone.stopPlaying(); // the end of the sound
+      await t.pump(const Duration(milliseconds: 20));
+      expect(ran, [const MusicStep('pause')]);
+    });
+
+    testWidgets('a timer that was not set says so, also with no sound', (
+      t,
+    ) async {
+      recordSteps(problem: 'A clock app is not on this device.');
+      answerWithTimer();
+      phone.noSound = true;
+      await open(t);
+      await say(t);
+      expect(find.text('A clock app is not on this device.'), findsOneWidget);
     });
 
     testWidgets('a card shows in the talk, and a tap ends the talk', (t) async {
