@@ -17,7 +17,7 @@ import 'package:kevin/photo.dart';
 import 'package:kevin/settings.dart';
 import 'package:kevin/voice.dart';
 
-import 'screens_test.dart' show FakeApi;
+import 'screens_test.dart' show FakeApi, fakePhoneStorage;
 import 'weather_card_test.dart' show hourForm;
 
 /// [ms] of sound that is as loud as [height] (0 = no sound at all).
@@ -808,6 +808,91 @@ void main() {
       await open(t);
       await say(t);
       expect(find.text('Kevin could not answer.'), findsOneWidget);
+      expect(phone.played, isEmpty);
+    });
+
+    Future<void> type(WidgetTester t, String words) async {
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), words);
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    testWidgets('a typed question gets a spoken answer at first', (t) async {
+      fakePhoneStorage(t);
+      await open(t);
+      await type(t, 'What time is it?');
+      expect(phone.played, ['Reply to: What time is it?']);
+    });
+
+    testWidgets('with "Only speak when I talk", a typed question gets a silent '
+        'answer and a spoken one a spoken answer', (t) async {
+      fakePhoneStorage(t)['quiet-when-typed'] = '1';
+      await open(t);
+      await type(t, 'What time is it?');
+      expect(find.text('Reply to: What time is it?'), findsOneWidget);
+      expect(api.saidOutLoud, isEmpty);
+      expect(phone.played, isEmpty);
+      // Asked for in full, not in the short form for speaking.
+      expect(api.sent.single.$1, 'What time is it?');
+      expect(api.spokenSent, isEmpty);
+
+      api.heardQueue.add('And the date?');
+      await t.tap(find.byTooltip('Talk to Kevin'));
+      await t.pump();
+      await say(t);
+      expect(phone.played, ['Reply to: And the date?']);
+      expect(api.spokenSent, ['And the date?']);
+    });
+
+    testWidgets('a long silent answer scrolls, shows its formatting, '
+        'and fits above the keyboard', (t) async {
+      fakePhoneStorage(t)['quiet-when-typed'] = '1';
+      final steps = [for (var i = 1; i <= 40; i++) '- Step $i'];
+      api.quickAnswers['How do I bake bread?'] = QuickAnswer(
+        '**Bread**\n\n${steps.join('\n')}',
+        'recipe',
+      );
+      await open(t);
+      await type(t, 'How do I bake bread?');
+      expect(t.takeException(), isNull);
+      expect(find.text('Bread'), findsOneWidget);
+      final box = find.byType(TextField);
+      expect(t.getRect(box).bottom, lessThan(860));
+      expect(t.getRect(find.text('Step 40')).top, greaterThan(860));
+
+      await t.scrollUntilVisible(
+        find.text('Step 40'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        t.getRect(find.text('Step 40')).bottom,
+        lessThan(t.getRect(box).top),
+      );
+
+      t.view.viewInsets = const FakeViewPadding(bottom: 400);
+      addTearDown(t.view.resetViewInsets);
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(t.getRect(box).bottom, lessThan(860 - 400 + 1));
+    });
+
+    testWidgets('with "Only speak when I talk", a typed goodbye closes the '
+        'panel without a word', (t) async {
+      fakePhoneStorage(t)['quiet-when-typed'] = '1';
+      await open(t);
+      await type(t, 'Bye');
+      expect(closed, 1);
       expect(phone.played, isEmpty);
     });
 

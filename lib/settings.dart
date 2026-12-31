@@ -2,7 +2,7 @@
 // looks: light or dark, and the size of the text.
 //
 // The page has, from top to bottom: the doors to the diary and to what Kevin
-// remembers, reading answers out loud, the look,
+// remembers, when Kevin speaks, the look,
 // nudges on this phone and the muted words, Kevin's memory, the camera and the microphone,
 // "Hey Kevin", offline Kevin, voices, the account with the
 // server address and Sign out, and the app version. Each choice is saved on
@@ -148,6 +148,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   bool aloud = false;
+  bool quietWhenTyped = false;
   bool nudgesOn = true;
 
   /// False when Android does not let the app ring at the exact minute.
@@ -339,10 +340,12 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _loadPhoneChoices() async {
     final savedAloud = await Store.aloud();
+    final savedQuiet = await Store.quietWhenTyped();
     final savedOff = await Store.nudgesOff();
     if (!mounted) return;
     setState(() {
       aloud = savedAloud;
+      quietWhenTyped = savedQuiet;
       nudgesOn = !savedOff;
     });
   }
@@ -569,6 +572,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     await Store.setAloud(on);
   }
 
+  Future<void> _setQuietWhenTyped(bool on) async {
+    setState(() => quietWhenTyped = on);
+    await Store.setQuietWhenTyped(on);
+  }
+
   Future<void> _setNudges(bool on) async {
     setState(() => nudgesOn = on);
     await setNudgesOn(widget.api, on);
@@ -787,15 +795,29 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Widget _talkCard() => SoftCard(
     child: _onCard(
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Read answers out loud'),
-        subtitle: const Text(
-          'Kevin also reads his answer to a typed '
-          'message.',
-        ),
-        value: aloud,
-        onChanged: _setAloud,
+      Column(
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Only speak when I talk'),
+            subtitle: const Text(
+              'When you type, Kevin answers without his voice.',
+            ),
+            value: quietWhenTyped,
+            onChanged: _setQuietWhenTyped,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Read answers out loud'),
+            subtitle: const Text(
+              'Kevin also reads his answer to a typed '
+              'message.',
+            ),
+            // The switch above overrules this one, so it shows as off.
+            value: aloud && !quietWhenTyped,
+            onChanged: quietWhenTyped ? null : _setAloud,
+          ),
+        ],
       ),
     ),
   );
