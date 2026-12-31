@@ -11,15 +11,15 @@ const _instruction =
     'weather or the news, control anything in the house, set reminders, see '
     'emails or messages, or change the calendar or tasks. Only when the person '
     'asks for one of these, say that it needs a connection. '
-    'Timers and alarms need no connection, but the app sets them, not you. When '
-    'the person asks to set one, tell them to write "set a timer for 5 minutes" or "set an '
-    'alarm for 7:30 am", with their own time. When the person asks to stop or '
+    'Timers and alarms need no connection, but you can set them only when the '
+    'person writes it in the right words. When they ask to set one, tell them '
+    'to write "set a timer for 5 minutes" or "set an alarm for 7:30 am", with their own time. When the person asks to stop or '
     'check one, tell them to open the clock app. For a reminder, offer a timer '
     'instead. '
-    'The app can show the calendar, tasks and reminders, not you. When the '
-    'person asks about them, tell them to write "what\'s on tomorrow?" or "what '
-    'are my tasks?". '
-    'Never say that you did any of this.';
+    'You can also show the calendar, tasks and reminders, but only when the '
+    'person asks in the right words. When they ask about them, tell them to '
+    'write "what\'s on tomorrow?" or "what are my tasks?". '
+    'Never say that you did any of this, or that an app does it for you.';
 
 const _weekdays = [
   'Monday',
