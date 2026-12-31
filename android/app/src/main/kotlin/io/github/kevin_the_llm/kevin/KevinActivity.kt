@@ -32,9 +32,9 @@ import java.io.File
  * lib/music.dart): music in YouTube Music, directions in a maps app, an
  * app's page in a store (lib/app_card_view.dart), a timer
  * or an alarm in the clock app, and the lock of the phone. Each call answers
- * null when it worked, or a short word for what went wrong. "photo" is the
- * one that answers with data: a photo from the camera, or photos from the
- * gallery. */
+ * null when it worked, or a short word for what went wrong. Two answer with
+ * data: "photo", with a photo from the camera or photos from the gallery, and
+ * "position", with where the phone is (PhonePosition.kt). */
 open class KevinActivity : FlutterActivity() {
     /* True while the person unlocks the phone for the panel. */
     protected var unlocking = false
@@ -50,6 +50,12 @@ open class KevinActivity : FlutterActivity() {
                         call.argument<String>("store") ?: "", call.argument<String>("id") ?: ""))
                     "navigate" -> result.success(navigate(
                         call.argument<String>("to") ?: "", call.argument<String>("mode") ?: ""))
+                    "showPlace" -> result.success(showPlace(
+                        call.argument<Double>("latitude") ?: 0.0,
+                        call.argument<Double>("longitude") ?: 0.0,
+                        call.argument<String>("name") ?: ""))
+                    "call" -> result.success(call(call.argument<String>("number") ?: ""))
+                    "position" -> position(call.argument<Boolean>("mayAsk") ?: false, result)
                     "timer" -> result.success(clock(Intent(AlarmClock.ACTION_SET_TIMER)
                         .putExtra(AlarmClock.EXTRA_LENGTH, call.argument<Int>("seconds") ?: 0),
                         call.argument<String>("label") ?: ""))
@@ -136,7 +142,18 @@ open class KevinActivity : FlutterActivity() {
             "two-wheeler" -> "l"
             else -> "d"
         }
-        val link = Uri.parse("google.navigation:q=" + Uri.encode(to) + "&mode=" + m)
+        return openInMaps(Uri.parse("google.navigation:q=" + Uri.encode(to) + "&mode=" + m))
+    }
+
+    /* A place on the map, with its name on the pin. */
+    private fun showPlace(latitude: Double, longitude: Double, name: String): String? {
+        // The name ends at a bracket, so it can't have one itself.
+        val label = name.replace(Regex("[()]"), " ")
+        return openInMaps(Uri.parse("geo:0,0?q=" + Uri.encode("$latitude,$longitude($label)")))
+    }
+
+    /* Opens a link in Kevin Maps, or in Google Maps on a phone without it. */
+    private fun openInMaps(link: Uri): String? {
         for (mapApp in listOf(KEVIN_MAPS, GOOGLE_MAPS)) {
             val intent = Intent(Intent.ACTION_VIEW, link)
                 .setPackage(mapApp)
@@ -150,6 +167,47 @@ open class KevinActivity : FlutterActivity() {
             }
         }
         return "missing"
+    }
+
+    /* The phone app with a number in it. The person starts the call. */
+    private fun call(number: String): String? {
+        if (!Regex("^\\+?[0-9]{3,20}$").matches(number)) return "bad"
+        return try {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (e: ActivityNotFoundException) {
+            "missing"
+        }
+    }
+
+    private val phonePosition by lazy { PhonePosition(this) }
+    private var positionWait: MethodChannel.Result? = null
+
+    /* Where the phone is. Android asks the person only when [mayAsk], and the
+     * answer to that comes in onRequestPermissionsResult. */
+    private fun position(mayAsk: Boolean, result: MethodChannel.Result) {
+        if (phonePosition.isAllowed()) {
+            phonePosition.find { result.success(it) }
+            return
+        }
+        if (!mayAsk) {
+            result.success(mapOf("error" to "not_asked"))
+            return
+        }
+        positionWait?.success(mapOf("error" to "unknown"))
+        positionWait = result
+        requestPermissions(PhonePosition.PERMISSIONS, ASK_POSITION)
+    }
+
+    private fun answerPosition() {
+        val result = positionWait ?: return
+        positionWait = null
+        if (phonePosition.isAllowed()) {
+            phonePosition.find { result.success(it) }
+        } else {
+            result.success(mapOf("error" to "refused"))
+        }
     }
 
     /* A report of one of Kevin's answers (report.dart): a new GitHub issue
@@ -347,6 +405,7 @@ open class KevinActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ASK_POSITION) answerPosition()
         if (requestCode != ASK_CAMERA || photoWait == null) return
         val allowed = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         if (allowed) {
@@ -473,6 +532,7 @@ open class KevinActivity : FlutterActivity() {
         const val TAKE_PHOTO = 4101
         const val PICK_PHOTO = 4102
         const val ASK_CAMERA = 4103
+        const val ASK_POSITION = 4104
         const val MAX_SIDE = 2048
         const val MAX_PICK = 10
         // A live camera frame is smaller: it goes with every sentence.

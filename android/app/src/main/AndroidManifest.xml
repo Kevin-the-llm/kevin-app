@@ -17,6 +17,13 @@
          taps the camera button. Each frame goes to the home server only. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <!-- The travel time on a place card. The app asks only when the person taps
+         the button on the card. The position goes to Kevin Maps on the home
+         server only, and never while the app is closed. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <!-- Saving a picture to the gallery. Android 10 and newer need no
          permission for that; older phones do. The camera package asks for it
          up to Android 9 only; this app needs it up to Android 10, so this

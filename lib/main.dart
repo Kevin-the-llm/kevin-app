@@ -48,6 +48,7 @@ import 'store.dart';
 import 'today.dart';
 import 'video.dart';
 import 'voice.dart';
+import 'place_card_view.dart';
 import 'weather_card_view.dart';
 import 'widget_taps.dart';
 
@@ -2087,6 +2088,7 @@ class _Bubble extends StatelessWidget {
                   for (final a in message.apps) AppCardView(a),
                   if (message.weather != null)
                     WeatherCardView(message.weather!),
+                  if (message.place != null) PlaceCardView(api, message.place!),
                   for (final id in message.proposals)
                     ProposalCard(api, id, key: ValueKey(id)),
                   if (message.text.isNotEmpty)

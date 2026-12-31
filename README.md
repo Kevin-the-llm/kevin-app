@@ -16,6 +16,9 @@ It works with the LibreChat chat server.
   or share it.
 - **Talk.** A spoken conversation, with an optional live camera: Kevin sees
   what you show him.
+- **Places.** Ask about an address or a business, and a card shows it on a
+  small map with its hours and phone number. Tap "Travel time" once and allow
+  location, and the card shows the way from your phone. See below.
 - **Errands.** What Kevin watches for you ("tell me when this page
   changes", "remind me tomorrow at 5"). Each errand has an Undo button.
 - **Activity.** Everything the errand server did for you, newest first.
@@ -62,6 +65,17 @@ The app asks the chat server where the other servers are: it reads
 0.5.0 publish that file). It never guesses a host name, and it uses only
 `https` addresses. With no errand server listed, the chat still works and
 the errand, voice and weather parts do not.
+
+### Places
+
+"What is at 12 Main St?" or "Is the library open?" shows a card. It needs
+[Kevin Maps](https://github.com/kevin-the-llm/kevin-maps) 0.31.0 on your server,
+kevin-server 0.3.47 and an account that may use Kevin Maps.
+
+Your location is optional. The app asks for it only after a tap on "Travel time".
+After that it reads the position when such a card is on the screen, and sends it to
+Kevin Maps on your own server for the route. Kevin and the chat never see it, so
+he can't say the travel time out loud.
 
 ### On a locked phone
 

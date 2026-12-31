@@ -14,6 +14,9 @@ import 'found_task.dart';
 import 'music.dart';
 import 'photo.dart';
 import 'proposal.dart';
+import 'map_window.dart';
+import 'place_card.dart';
+import 'place_trip.dart';
 import 'weather_card.dart';
 
 import 'dart:math';
@@ -112,6 +115,7 @@ class Message {
     this.music = const [],
     this.apps = const [],
     this.weather,
+    this.place,
     this.proposals = const [],
     this.isOffline = false,
   });
@@ -135,6 +139,9 @@ class Message {
   /// The weather card, from the tool output (weather_card.dart).
   final WeatherCard? weather;
 
+  /// The place card, from the tool output (place_card.dart).
+  final PlaceCard? place;
+
   /// The ids of what Kevin wants to do (proposal.dart).
   final List<String> proposals;
 
@@ -156,6 +163,7 @@ class Message {
     final music = <MusicStep>[];
     final apps = <AppCard>[];
     WeatherCard? weather;
+    PlaceCard? place;
     final proposals = <String>[];
     for (final part in (m['content'] as List? ?? const [])) {
       if (part is! Map) continue;
@@ -181,6 +189,8 @@ class Message {
             ? 'apps'
             : tool == weatherTool
             ? 'weather'
+            : tool == placeTool
+            ? 'map'
             : name.contains('_mcp_')
             ? name.split('_mcp_').last
             : name;
@@ -209,6 +219,7 @@ class Message {
           // As above: a card only from the weather tool. The last one wins,
           // because a first look can be for the wrong day.
           if (tool == weatherTool) weather = weatherCard(out) ?? weather;
+          if (tool == placeTool) place = placeCard(out) ?? place;
           if (name.endsWith('_mcp_errands') && proposalTools.contains(tool)) {
             final id = proposalId(out);
             if (id != null) proposals.add(id);
@@ -258,6 +269,7 @@ class Message {
       music: m['isCreatedByUser'] == true ? const [] : music,
       apps: m['isCreatedByUser'] == true ? const [] : apps,
       weather: m['isCreatedByUser'] == true ? null : weather,
+      place: m['isCreatedByUser'] == true ? null : place,
       proposals: m['isCreatedByUser'] == true ? const [] : proposals,
     );
   }
@@ -507,10 +519,12 @@ class Api {
     String? errands,
     String? calendar,
     String? mail,
+    String? maps,
   }) : base = base.replaceAll(RegExp(r'/+$'), ''),
        _errandsBase = errands,
        _calendarBase = calendar,
-       _mailBase = mail;
+       _mailBase = mail,
+       _mapsBase = maps;
 
   final String base;
   String? refreshCookie;
@@ -1288,6 +1302,58 @@ class Api {
   /// One call to the errand server, with the login kept fresh.
   Future<dynamic> _errand(String method, String path, {Object? body}) async =>
       _call(method, path, body: body, at: await _errands());
+
+  String? _mapsBase;
+
+  /// Kevin Maps' address, from the chat server's list. Asked once.
+  Future<String> _mapsAddress() async {
+    final known = _mapsBase;
+    if (known != null) return known;
+    final listed = listedAddress(await serverList(), 'maps');
+    if (listed == null) {
+      throw ApiError(503, 'This Kevin server has no Kevin Maps.');
+    }
+    return _mapsBase = listed;
+  }
+
+  /// The drive from this phone to a place, with the traffic of now.
+  Future<PlaceTrip> placeTrip(MapPoint here, MapPoint place) async {
+    final answer = await _call(
+      'POST',
+      '/v1/routes',
+      body: {
+        'mode': 'drive',
+        'stops': [here.toJson(), place.toJson()],
+      },
+      at: await _mapsAddress(),
+      notAllowed: ApiError(403, 'This account may not use Kevin Maps.'),
+      // It changes nothing on the server.
+      mayRepeat: true,
+    );
+    final trip = PlaceTrip.from(answer);
+    if (trip == null) throw ApiError(502, 'The server sent no route.');
+    return trip;
+  }
+
+  /// One tile of the map, or null where the map has none. It is public data,
+  /// so no login goes with it.
+  Future<Uint8List?> mapTile(TileAddress tile) async {
+    final path = '/v1/map/tiles/${tile.zoom}/${tile.x}/${tile.y}';
+    final address = Uri.parse('${await _mapsAddress()}$path');
+    final req = await _http.getUrl(address);
+    req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+    final res = await req.close().timeout(const Duration(seconds: 30));
+    if (res.statusCode != HttpStatus.ok) {
+      await res.drain<void>();
+      if (res.statusCode == HttpStatus.noContent) return null;
+      throw ApiError(res.statusCode, 'The map could not be loaded.');
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in res) {
+      bytes.add(chunk);
+    }
+    return bytes.takeBytes();
+  }
 
   /// What Kevin wants to do and this person has not answered yet.
   Future<List<Proposal>> proposals() async {
