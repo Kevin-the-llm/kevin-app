@@ -837,14 +837,54 @@ void main() {
       expect(find.text('Reply to: What time is it?'), findsOneWidget);
       expect(api.saidOutLoud, isEmpty);
       expect(phone.played, isEmpty);
-      // Still asked for in the short form: the panel has little room.
-      expect(api.spokenSent, ['What time is it?']);
+      // Asked for in full, not in the short form for speaking.
+      expect(api.sent.single.$1, 'What time is it?');
+      expect(api.spokenSent, isEmpty);
 
       api.heardQueue.add('And the date?');
       await t.tap(find.byTooltip('Talk to Kevin'));
       await t.pump();
       await say(t);
       expect(phone.played, ['Reply to: And the date?']);
+      expect(api.spokenSent, ['And the date?']);
+    });
+
+    testWidgets('a long silent answer scrolls, shows its formatting, '
+        'and fits above the keyboard', (t) async {
+      fakePhoneStorage(t)['quiet-when-typed'] = '1';
+      final steps = [for (var i = 1; i <= 40; i++) '- Step $i'];
+      api.quickAnswers['How do I bake bread?'] = QuickAnswer(
+        '**Bread**\n\n${steps.join('\n')}',
+        'recipe',
+      );
+      await open(t);
+      await type(t, 'How do I bake bread?');
+      expect(t.takeException(), isNull);
+      expect(find.text('Bread'), findsOneWidget);
+      final box = find.byType(TextField);
+      expect(t.getRect(box).bottom, lessThan(860));
+      expect(t.getRect(find.text('Step 40')).top, greaterThan(860));
+
+      await t.scrollUntilVisible(
+        find.text('Step 40'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        t.getRect(find.text('Step 40')).bottom,
+        lessThan(t.getRect(box).top),
+      );
+
+      t.view.viewInsets = const FakeViewPadding(bottom: 400);
+      addTearDown(t.view.resetViewInsets);
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(t.getRect(box).bottom, lessThan(860 - 400 + 1));
     });
 
     testWidgets('with "Only speak when I talk", a typed goodbye closes the '

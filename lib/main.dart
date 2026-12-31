@@ -15,7 +15,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:kevin_shared_login/kevin_shared_login.dart';
 
 import 'act_at_once.dart';
@@ -29,7 +28,7 @@ import 'errands.dart';
 import 'home_ca.dart';
 import 'home_chats.dart';
 import 'kevin_avatar.dart';
-import 'link.dart';
+import 'kevin_markdown.dart';
 import 'music.dart';
 import 'photo.dart';
 import 'look.dart';
@@ -1859,46 +1858,6 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 }
 
-/// Kevin's Markdown in the app's own colours and letters.
-/// The Markdown package still reads the old Material theme, which this app
-/// does not set, so without this its text stays dark in the dark theme.
-MarkdownStyleSheet kevinMarkdownStyle(BuildContext context) {
-  final k = KevinColors.of(context);
-  final text = Theme.of(context).textTheme;
-  final body = text.bodyMedium!.copyWith(color: k.ink);
-  final heading = text.titleMedium!.copyWith(color: k.ink);
-  return MarkdownStyleSheet(
-    p: body,
-    listBullet: body,
-    blockquote: body,
-    tableBody: body,
-    tableHead: body.copyWith(fontWeight: FontWeight.w800),
-    h1: text.titleLarge!.copyWith(color: k.ink),
-    h2: text.titleLarge!.copyWith(color: k.ink),
-    h3: heading,
-    h4: heading,
-    h5: heading,
-    h6: heading,
-    a: body.copyWith(color: k.coral, decoration: TextDecoration.underline),
-    checkbox: body.copyWith(color: k.coral),
-    code: body.copyWith(
-      fontFamily: 'monospace',
-      fontSize: body.fontSize! * 0.9,
-      backgroundColor: k.chip,
-    ),
-    codeblockDecoration: BoxDecoration(
-      color: k.chip,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    blockquoteDecoration: BoxDecoration(
-      color: k.chip,
-      borderRadius: BorderRadius.circular(6),
-      border: Border(left: BorderSide(color: k.coral, width: 3)),
-    ),
-    tableBorder: TableBorder.all(color: k.edge),
-  );
-}
-
 /// One message. Yours is coral and on the right. Kevin's is white, on the
 /// left, with his head next to it.
 class _Bubble extends StatelessWidget {
@@ -2091,17 +2050,7 @@ class _Bubble extends StatelessWidget {
                   if (message.place != null) PlaceCardView(api, message.place!),
                   for (final id in message.proposals)
                     ProposalCard(api, id, key: ValueKey(id)),
-                  if (message.text.isNotEmpty)
-                    // Kevin writes Markdown (lists, bold, code).
-                    // Pictures in the text are not loaded: a picture address
-                    // in an answer could point anywhere.
-                    MarkdownBody(
-                      data: message.text,
-                      selectable: true,
-                      onTapLink: (_, link, _) => openLink(context, link),
-                      styleSheet: kevinMarkdownStyle(context),
-                      imageBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
+                  if (message.text.isNotEmpty) KevinMarkdown(message.text),
                   if (_couldNotAnswer) const Text('Kevin could not answer.'),
                   // Google Play asks AI chat apps for a way to report an answer.
                   if (message.text.isNotEmpty || message.pictures.isNotEmpty)

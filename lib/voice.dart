@@ -27,6 +27,7 @@ import 'app_card.dart';
 import 'app_card_view.dart';
 import 'home_chats.dart';
 import 'kevin_avatar.dart';
+import 'kevin_markdown.dart';
 import 'live_eye.dart';
 import 'music.dart';
 import 'look.dart';
@@ -398,6 +399,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// Kevin's answer to typed words is only shown (settings.dart).
   bool _quietWhenTyped = false;
 
+  /// The shown answer was not spoken. It can be long, with Markdown.
+  bool _saidSilently = false;
+
   /// The live camera, while it is on. Only in the full screen.
   LiveEye? _eye;
   bool _eyeOn = false, _eyeBusy = false;
@@ -655,7 +659,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       });
       if (saysGoodbye(words)) return await _bye(turn, silent: silent);
       _show(() => state = VoiceState.thinking);
-      final answer = await _answerFor(words, turn, look);
+      final answer = await _answerFor(words, turn, look, silent: silent);
       if (turn != _turn || answer == null) return;
       // Asked on an open phone that locked since: an answer that used a
       // tool can hold private things, so it waits for the unlock.
@@ -665,6 +669,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       }
       _show(() {
         said = answer;
+        _saidSilently = silent;
         apps = _apps;
         weather = _weather;
         place = _place;
@@ -730,27 +735,33 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// Kevin's answer to [words]. On a locked phone only a safe ask runs: what
   /// the server's locked door allows (the weather, timers, alarms, lights and
   /// the like), or plain chat with no tools. Anything else waits for the
-  /// unlock, and nothing of it is done before that.
+  /// unlock, and nothing of it is done before that. A [silent] answer is
+  /// asked for in full; one to speak is asked for in short sentences.
   Future<String?> _answerFor(
     String words,
     int turn,
-    Future<Photo?>? look,
-  ) async {
+    Future<Photo?>? look, {
+    required bool silent,
+  }) async {
     // The full voice talk checks too: it can still hear the room for a
     // moment after the phone locks.
     final locked = await phoneLocked();
-    if (!locked) return _ask(words, turn, look);
-    final safeAnswer = await _askLocked(words, turn);
+    if (!locked) return _ask(words, turn, look, silent: silent);
+    final safeAnswer = await _askLocked(words, turn, silent: silent);
     if (turn != _turn) return null;
     if (safeAnswer != null) return safeAnswer;
     const unlockWords = 'Unlock your phone, and I will do that.';
     if (!await _waitForUnlock(turn, unlockWords)) return null;
-    return _ask(words, turn, look);
+    return _ask(words, turn, look, silent: silent);
   }
 
   /// A locked phone's ask. Null when it needs the unlock: Kevin said so, or
   /// the server has no entry without tools.
-  Future<String?> _askLocked(String words, int turn) async {
+  Future<String?> _askLocked(
+    String words,
+    int turn, {
+    required bool silent,
+  }) async {
     final quick = await api.quickLocked(words);
     if (turn != _turn) return null;
     if (quick != null) {
@@ -766,7 +777,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     try {
       // A chat of its own, never the open one: an earlier talk in that one
       // can hold private things.
-      id = await api.send(words, spoken: true, locked: true);
+      id = await api.send(words, spoken: !silent, locked: true);
       _reachedServer = true;
     } on NoLockedChat {
       return null;
@@ -826,7 +837,12 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   }
 
   /// Sends the words to Kevin and waits for his answer.
-  Future<String?> _ask(String words, int turn, [Future<Photo?>? look]) async {
+  Future<String?> _ask(
+    String words,
+    int turn,
+    Future<Photo?>? look, {
+    required bool silent,
+  }) async {
     final files = look == null ? null : await _seen(look);
     if (turn != _turn) return null;
     if (files == null) {
@@ -862,9 +878,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       words,
       conversationId: _chat,
       parentMessageId: _parent,
-      // Also for a silent answer: the panel shows seven lines of plain text,
-      // so a long answer or one with markdown would not fit.
-      spoken: true,
+      spoken: !silent,
       files: files,
     );
     _reachedServer = true;
@@ -986,6 +1000,48 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     await _listen();
   }
 
+  /// The cards under Kevin's answer in the panel.
+  List<Widget> _panelCards() => [
+    for (final a in apps)
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: AppCardView(a, onOpened: _close),
+      ),
+    if (weather != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: WeatherCardView(weather!),
+      ),
+    if (place != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: PlaceCardView(api, place!, onOpened: _close),
+      ),
+    for (final id in proposals)
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: ProposalCard(api, id, key: ValueKey(id)),
+      ),
+  ];
+
+  /// A silent answer in the panel: it can be long, so it scrolls together
+  /// with its cards. It gets at most half of the screen, and less when the
+  /// keyboard needs the room.
+  Widget _silentAnswer(BuildContext context) => Flexible(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height / 2,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [KevinMarkdown(said), ..._panelCards()],
+        ),
+      ),
+    ),
+  );
+
   /// The panel of the phone's assistant button: a sheet at the bottom, over
   /// the app that is open. Kevin looks over its top edge.
   Widget _panel(BuildContext context) {
@@ -993,6 +1049,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final busy = state == VoiceState.hearing || state == VoiceState.thinking;
     final listening = state == VoiceState.listening;
     final typing = state == VoiceState.typing;
+    final showsSilentAnswer = said.isNotEmpty && _saidSilently;
     // The weather card is taller than a store card, and its hours are at the
     // bottom of it. A proposal has its buttons there.
     final hasTallCard =
@@ -1062,22 +1119,25 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          Text(
-            said.isNotEmpty ? said : _words,
-            maxLines: 7,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: said.isNotEmpty ? k.ink : k.soft,
-              fontSize: 19,
-              height: 1.3,
-              fontWeight: FontWeight.w800,
+          if (showsSilentAnswer)
+            _silentAnswer(context)
+          else
+            Text(
+              said.isNotEmpty ? said : _words,
+              maxLines: 7,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: said.isNotEmpty ? k.ink : k.soft,
+                fontSize: 19,
+                height: 1.3,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
           // Apps Kevin found: a tap opens the store, and the panel goes
           // away so the store is in front. The cards scroll inside a
           // limited height, so the box and the buttons below stay on
           // the sheet with several cards or with the keyboard open.
-          if (apps.isNotEmpty || hasTallCard)
+          if (!showsSilentAnswer && (apps.isNotEmpty || hasTallCard))
             ConstrainedBox(
               // A part of the height that is left above the keyboard.
               constraints: BoxConstraints(
@@ -1092,28 +1152,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final a in apps)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: AppCardView(a, onOpened: _close),
-                      ),
-                    if (weather != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: WeatherCardView(weather!),
-                      ),
-                    if (place != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: PlaceCardView(api, place!, onOpened: _close),
-                      ),
-                    for (final id in proposals)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: ProposalCard(api, id, key: ValueKey(id)),
-                      ),
-                  ],
+                  children: _panelCards(),
                 ),
               ),
             ),
