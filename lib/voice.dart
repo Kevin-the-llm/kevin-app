@@ -662,7 +662,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       final clockProblem = await runClockSteps(steps);
       if (turn != _turn) return;
       if (clockProblem != null) _show(() => trouble = clockProblem);
-      await _speak(answer, turn);
+      await _speak(answer, turn, keepTrouble: clockProblem != null);
       if (turn != _turn) return;
       // Music fills the room: the phone would hear it as talk. So when music
       // starts (or another app comes to the front), the spoken talk ends.
@@ -865,8 +865,13 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   }
 
   /// Says the answer, one sentence after the other. The sound of the next
-  /// sentence is made while this one plays.
-  Future<void> _speak(String answer, int turn) async {
+  /// sentence is made while this one plays. [keepTrouble]: a timer was not
+  /// set, and those words matter more than why there is no sound.
+  Future<void> _speak(
+    String answer,
+    int turn, {
+    required bool keepTrouble,
+  }) async {
     final parts = sentences(answer);
     Future<Uint8List>? next = parts.isEmpty ? null : api.say(parts[0]);
     for (var i = 0; i < parts.length && next != null; i++) {
@@ -879,8 +884,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         await device.play(sound);
       } catch (_) {
         // The answer is on the screen. Say why there is no sound, and go on.
-        // A timer that was not set matters more, so its words stay.
-        if (trouble.isEmpty) {
+        if (!keepTrouble) {
           _show(
             () => trouble =
                 'I could not play the sound. '

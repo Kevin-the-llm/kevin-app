@@ -1314,6 +1314,21 @@ void main() {
       expect(phone.played, ['Reply to: What is this?']);
     });
 
+    testWidgets('no frame and no sound: the screen says why it is quiet', (
+      t,
+    ) async {
+      phone.noSound = true;
+      api.heardQueue.add('What is this?');
+      await open(t);
+      await t.tap(find.text('Show Kevin'));
+      await t.pump();
+      await say(t);
+      expect(
+        find.text('I could not play the sound. My answer is on the screen.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a camera that cannot start says why, and stays off', (
       t,
     ) async {
