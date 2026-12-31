@@ -242,20 +242,26 @@ class Store {
     }
   }
 
-  /// For each phone topic, the last nudge already shown (ntfy's message
-  /// id). Kept after a sign-out, so a new sign-in does not show the same
-  /// nudges again.
-  static Future<Map<String, String>> pushSeen() async {
-    final v = await _s.read(key: _seen);
-    if (v == null) return {};
+  /// For each phone topic, the last nudges already shown (ntfy's message
+  /// ids), newest last. Kept after a sign-out, so a new sign-in does not show
+  /// the same nudges again.
+  static Future<Map<String, List<String>>> pushSeen() async {
+    final saved = await _s.read(key: _seen);
+    if (saved == null) return {};
+    final Object? json;
     try {
-      final m = jsonDecode(v);
-      return m is Map
-          ? {for (final e in m.entries) '${e.key}': '${e.value}'}
-          : {};
+      json = jsonDecode(saved);
     } on FormatException {
       return {};
     }
+    if (json is! Map) return {};
+    final seen = <String, List<String>>{};
+    json.forEach((topic, shown) {
+      // 0.21.0 and older saved only the last id, not a list.
+      final ids = shown is List ? shown : [shown];
+      seen['$topic'] = [for (final id in ids) '$id'];
+    });
+    return seen;
   }
 
   /// Each reminder this phone has seen, with its time (reminders.dart). Null
@@ -318,6 +324,6 @@ class Store {
   static Future<void> setSeenErrands(Set<String> ids) =>
       _writeOrSkip(_seenErrands, ids.join(','));
 
-  static Future<void> setPushSeen(Map<String, String> v) =>
+  static Future<void> setPushSeen(Map<String, List<String>> v) =>
       _s.write(key: _seen, value: jsonEncode(v));
 }

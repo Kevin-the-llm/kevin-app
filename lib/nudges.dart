@@ -150,7 +150,7 @@ Future<int> checkNudges() async {
     final res = await req.close().timeout(const Duration(seconds: 20));
     final body = await res.transform(utf8.decoder).join();
     if (res.statusCode != 200) return 0;
-    final news = parsePoll(body);
+    final news = withoutShown(parsePoll(body), seen, login.topic);
     if (news.isEmpty) return 0;
     await prepareNotifications(_channel);
     final seenReminders =
@@ -164,7 +164,8 @@ Future<int> checkNudges() async {
         notificationDetails: NotificationDetails(android: nudgeDetails(n.text)),
       );
     }
-    await Store.setPushSeen(markSeen(seen, login.topic, news.last.id));
+    final newIds = [for (final n in news) n.id];
+    await Store.setPushSeen(markSeen(seen, login.topic, newIds));
     await rememberPushedReminders([for (final n in toShow) ?n.reminderId]);
     return toShow.length;
   } finally {
@@ -287,11 +288,37 @@ Future<void> setNudgesOn(Api api, bool on) async {
 /// Where to start reading [topic]: after the last nudge shown from it. The
 /// first time this phone listens to it: what ntfy still keeps (12 hours), so
 /// a nudge sent before the phone started to listen is not lost.
-String sinceFor(Map<String, String> seen, String topic) => seen[topic] ?? '12h';
+String sinceFor(Map<String, List<String>> seen, String topic) {
+  final shownIds = seen[topic] ?? const [];
+  return shownIds.isEmpty ? '12h' : shownIds.last;
+}
 
-/// [seen] with [id] as the last nudge shown from [topic].
-Map<String, String> markSeen(
-  Map<String, String> seen,
+/// [news] from [topic] without the nudges this phone already showed. ntfy
+/// answers "after this nudge" also with others sent in the same second, so
+/// two sent together would bring each other back at every check.
+List<Nudge> withoutShown(
+  List<Nudge> news,
+  Map<String, List<String>> seen,
   String topic,
-  String id,
-) => {...seen, topic: id};
+) {
+  final shownIds = seen[topic] ?? const [];
+  return [
+    for (final nudge in news)
+      if (!shownIds.contains(nudge.id)) nudge,
+  ];
+}
+
+/// More than ntfy sends again: only those of one second come back.
+const _mostShownIds = 50;
+
+/// [seen] with [newIds] as the last nudges shown from [topic], newest last.
+Map<String, List<String>> markSeen(
+  Map<String, List<String>> seen,
+  String topic,
+  List<String> newIds,
+) {
+  final shownIds = [...?seen[topic], ...newIds];
+  final tooMany = shownIds.length - _mostShownIds;
+  if (tooMany > 0) shownIds.removeRange(0, tooMany);
+  return {...seen, topic: shownIds};
+}

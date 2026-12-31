@@ -68,15 +68,35 @@ void main() {
   });
 
   test('nudges already shown are not shown again, also after a sign-out', () {
-    var seen = <String, String>{};
+    var seen = <String, List<String>>{};
     // The first time on this phone: the last 12 hours.
     expect(sinceFor(seen, 't-me'), '12h');
-    seen = markSeen(seen, 't-me', 'abc');
+    seen = markSeen(seen, 't-me', ['abc']);
     expect(sinceFor(seen, 't-me'), 'abc');
     // Another account on the same phone has its own place.
     expect(sinceFor(seen, 't-other'), '12h');
-    seen = markSeen(seen, 't-other', 'xyz');
+    seen = markSeen(seen, 't-other', ['xyz']);
     expect(sinceFor(seen, 't-me'), 'abc');
     expect(sinceFor(seen, 't-other'), 'xyz');
+  });
+
+  test('two nudges sent in the same second do not bring each other back', () {
+    const summary = Nudge('a', 1, 'Kevin', 'To do today: Pay the QA bill');
+    const plan = Nudge('b', 1, 'Kevin', 'Dentist at 9');
+    final seen = markSeen({}, 't-me', ['a', 'b']);
+    expect(sinceFor(seen, 't-me'), 'b');
+    // ntfy's answer to "after b" holds a, which has the same second.
+    expect(withoutShown([summary], seen, 't-me'), isEmpty);
+
+    const later = Nudge('c', 2, 'Kevin', 'Bins');
+    final news = withoutShown([summary, plan, later], seen, 't-me');
+    expect(news, [later]);
+  });
+
+  test('only the last shown nudges are kept', () {
+    final ids = [for (var number = 0; number < 60; number++) 'n$number'];
+    final kept = markSeen({}, 't-me', ids)['t-me']!;
+    expect(kept.length, 50);
+    expect(kept.last, 'n59');
   });
 }
