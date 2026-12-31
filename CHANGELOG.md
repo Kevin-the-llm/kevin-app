@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.20.1...v0.21.0) (2026-12-31)
+
+
+### Features
+
+* show a card with a map and the way there when you ask about a place ([#83](https://github.com/Kevin-the-llm/kevin-app/issues/83)) ([93c7d5d](https://github.com/Kevin-the-llm/kevin-app/commit/93c7d5db202438b22b3a07618470db0ab259b127))
+
 ## [0.20.1](https://github.com/Kevin-the-llm/kevin-app/compare/v0.20.0...v0.20.1) (2026-12-31)
 
 
