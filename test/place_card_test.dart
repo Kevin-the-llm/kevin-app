@@ -13,6 +13,7 @@ import 'package:kevin/phone_place.dart';
 import 'package:kevin/place_card.dart';
 import 'package:kevin/place_card_view.dart';
 import 'package:kevin/place_trip.dart';
+import 'package:kevin/small_map.dart';
 import 'package:material_ui/material_ui.dart';
 
 const workdays = [
@@ -213,6 +214,29 @@ void main() {
   });
 
   group('the map', () {
+    testWidgets('asks only once for a tile that fails', (t) async {
+      final asked = <TileAddress>[];
+      Future<Uint8List?> fail(TileAddress tile) async {
+        asked.add(tile);
+        throw Exception('offline');
+      }
+
+      // The voice screen builds the card again for every bit of sound.
+      for (var build = 0; build < 3; build++) {
+        await t.pumpWidget(
+          MaterialApp(
+            home: SmallMap(
+              place: const MapPoint(42.03, -93.63),
+              loadTile: fail,
+            ),
+          ),
+        );
+        await t.pump();
+      }
+      expect(asked, isNotEmpty);
+      expect(asked.toSet(), hasLength(asked.length));
+    });
+
     test('a tile gives its roads with their names', () {
       // Moves to (2048, 1024), then a line 1024 to the right.
       final road = [

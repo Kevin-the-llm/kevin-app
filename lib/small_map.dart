@@ -79,8 +79,8 @@ class _SmallMapState extends State<SmallMap> {
   final _tiles = <TileAddress, Map<String, List<MapShape>>>{};
   final _asked = <TileAddress>{};
 
-  /// Loads the tiles that nobody asked for yet. Without one, its part of the
-  /// map stays empty, and the place and the way still show.
+  /// Loads a tile that nobody asked for yet. When it fails, its part of the map
+  /// stays empty, and the place and the way still show.
   Future<void> _load(TileAddress tile) async {
     if (!_asked.add(tile)) return;
     try {
@@ -89,7 +89,8 @@ class _SmallMapState extends State<SmallMap> {
       final layers = readTile(bytes, _layers);
       if (mounted) setState(() => _tiles[tile] = layers);
     } catch (_) {
-      _asked.remove(tile);
+      // It stays in _asked: the voice screen builds this many times a second,
+      // and each build would ask the home server again.
     }
   }
 
