@@ -324,6 +324,13 @@ void main() {
     expect(offlineHistory([said('x' * 4000, fromUser: true)]), isEmpty);
   });
 
+  test('the model is not told that the app does things for him', () {
+    // He repeats it, and then sounds like a helper of another app.
+    final instruction = offlineInstruction(DateTime(2026, 12, 30, 21, 5));
+    expect(instruction, isNot(contains('the app ')));
+    expect(instruction, isNot(contains('The app ')));
+  });
+
   test('the model is told the day and the time', () {
     expect(
       offlineInstruction(DateTime(2026, 12, 30, 21, 5)),
