@@ -862,6 +862,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       words,
       conversationId: _chat,
       parentMessageId: _parent,
+      // Also for a silent answer: the panel shows seven lines of plain text,
+      // so a long answer or one with markdown would not fit.
       spoken: true,
       files: files,
     );

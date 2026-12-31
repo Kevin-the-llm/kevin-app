@@ -837,6 +837,8 @@ void main() {
       expect(find.text('Reply to: What time is it?'), findsOneWidget);
       expect(api.saidOutLoud, isEmpty);
       expect(phone.played, isEmpty);
+      // Still asked for in the short form: the panel has little room.
+      expect(api.spokenSent, ['What time is it?']);
 
       api.heardQueue.add('And the date?');
       await t.tap(find.byTooltip('Talk to Kevin'));
