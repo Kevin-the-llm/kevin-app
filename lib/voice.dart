@@ -34,6 +34,7 @@ import 'photo.dart';
 import 'proposal_card.dart';
 import 'reminders.dart';
 import 'settings.dart';
+import 'store.dart';
 import 'wake_word.dart';
 import 'place_card.dart';
 import 'place_card_view.dart';
@@ -394,6 +395,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
 
   bool _open = true;
 
+  /// Kevin's answer to typed words is only shown (settings.dart).
+  bool _quietWhenTyped = false;
+
   /// The live camera, while it is on. Only in the full screen.
   LiveEye? _eye;
   bool _eyeOn = false, _eyeBusy = false;
@@ -428,6 +432,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _focus.addListener(_boxChanged);
     unawaited(WakeWord.talkStarted());
+    Store.quietWhenTyped().then((quiet) => _quietWhenTyped = quiet);
     _start();
   }
 
@@ -614,7 +619,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     await device.stopPlaying().catchError((_) {});
     _show(() => trouble = '');
     _reachedServer = false;
-    await _reply(words, turn);
+    await _reply(words, turn, silent: _quietWhenTyped);
     if (turn == _turn && trouble.isNotEmpty && !_reachedServer) {
       _putBack(words);
     }
@@ -631,8 +636,14 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   }
 
   /// Kevin answers [words], says the answer, and does what it asks for.
-  /// [look]: the camera frame that goes with the words.
-  Future<void> _reply(String words, int turn, {Future<Photo?>? look}) async {
+  /// [look]: the camera frame that goes with the words. [silent]: the answer
+  /// is only shown.
+  Future<void> _reply(
+    String words,
+    int turn, {
+    Future<Photo?>? look,
+    bool silent = false,
+  }) async {
     try {
       _show(() {
         heard = words;
@@ -642,7 +653,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         place = null;
         proposals = const [];
       });
-      if (saysGoodbye(words)) return await _bye(turn);
+      if (saysGoodbye(words)) return await _bye(turn, silent: silent);
       _show(() => state = VoiceState.thinking);
       final answer = await _answerFor(words, turn, look);
       if (turn != _turn || answer == null) return;
@@ -658,7 +669,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         weather = _weather;
         place = _place;
         proposals = _proposals;
-        state = VoiceState.speaking;
+        state = silent ? VoiceState.done : VoiceState.speaking;
       });
       // Never before the lock check above.
       unawaited(actAtOnce(api, _proposals));
@@ -669,7 +680,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       final clockProblem = await runClockSteps(steps);
       if (turn != _turn) return;
       if (clockProblem != null) _show(() => trouble = clockProblem);
-      await _speak(answer, turn, keepTrouble: clockProblem != null);
+      if (!silent) {
+        await _speak(answer, turn, keepTrouble: clockProblem != null);
+      }
       if (turn != _turn) return;
       // Music fills the room: the phone would hear it as talk. So when music
       // starts (or another app comes to the front), the spoken talk ends.
@@ -907,7 +920,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _bye(int turn) async {
+  Future<void> _bye(int turn, {required bool silent}) async {
+    if (silent) return _close();
     _show(() {
       said = 'Okay. Bye!';
       state = VoiceState.speaking;

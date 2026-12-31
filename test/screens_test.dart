@@ -1449,6 +1449,28 @@ void main() {
     expect(api.spokenSent, ['How are you today?']);
     expect(api.saidOutLoud.join(' '), contains('Reply to: How are you today?'));
     expect(speaker.played.join(' '), contains('Reply to: How are you today?'));
+
+    // "Only speak when I talk" overrules it.
+    saved['quiet-when-typed'] = '1';
+    api.saidOutLoud.clear();
+    await t.pumpWidget(
+      app(
+        ChatScreen(
+          key: UniqueKey(),
+          api: api,
+          conversation: api.chats.first,
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'And tomorrow?');
+    await t.pump();
+    await t.tap(find.byTooltip('Send'));
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+    expect(api.sent.last.$1, 'And tomorrow?');
+    expect(api.saidOutLoud, isEmpty);
   });
 
   testWidgets('with the speaker on, a timer is set before the answer is read', (
@@ -1630,9 +1652,33 @@ void main() {
     await t.tap(find.text('Read answers out loud'));
     await t.pumpAndSettle();
     expect(saved['aloud'], '1');
+    await t.ensureVisible(find.text('Nudges and reminders'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Nudges and reminders'));
     await t.pumpAndSettle();
     expect(saved['nudges-off'], '1');
+  });
+
+  testWidgets('"Only speak when I talk" is saved, and turns off reading out '
+      'loud while it is on', (t) async {
+    final saved = fakePhoneStorage(t)..['aloud'] = '1';
+    await t.pumpWidget(app(SettingsScreen(api: FakeApi(), onSignedOut: () {})));
+    await t.pumpAndSettle();
+    SwitchListTile readAloud() =>
+        t.widget(find.widgetWithText(SwitchListTile, 'Read answers out loud'));
+    expect(readAloud().value, isTrue);
+
+    await t.tap(find.text('Only speak when I talk'));
+    await t.pumpAndSettle();
+    expect(saved['quiet-when-typed'], '1');
+    expect(readAloud().value, isFalse);
+    expect(readAloud().onChanged, isNull);
+
+    // Off again: the earlier choice comes back.
+    await t.tap(find.text('Only speak when I talk'));
+    await t.pumpAndSettle();
+    expect(saved['quiet-when-typed'], '0');
+    expect(readAloud().value, isTrue);
   });
 
   testWidgets('the settings page changes the look and the text size', (

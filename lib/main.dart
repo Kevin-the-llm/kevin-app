@@ -939,7 +939,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Photo> photos = [];
   List<Photo> _sendingPhotos = const []; // with the message on its way
 
-  /// Kevin reads his answers out loud, also to a typed message. Saved.
+  /// Kevin reads his answers to typed messages out loud (settings.dart).
   bool aloud = false;
   VoiceDevice? _speaker;
   int _spoken = 0; // goes up to stop an answer that is being read
@@ -966,7 +966,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    Store.aloud().then((v) {
+    Store.chatReadsAloud().then((v) {
       if (mounted && v != aloud) setState(() => aloud = v);
     });
     WidgetsBinding.instance.addObserver(this);

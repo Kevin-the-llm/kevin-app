@@ -17,6 +17,7 @@ class Store {
   static const _server = 'server', _cookie = 'refresh';
   static const _loginId = 'login-id', _borrowedId = 'borrowed-login-id';
   static const _push = 'push', _seen = 'push-seen', _aloud = 'aloud';
+  static const _quietWhenTyped = 'quiet-when-typed';
   static const _ntfy = 'ntfy';
   static const _homeCa = 'home-ca';
   static const _look = 'look', _textSize = 'text-size';
@@ -110,6 +111,19 @@ class Store {
     } catch (_) {
       // Not saved: the switch still works until the app closes.
     }
+  }
+
+  /// Kevin speaks only when the person talked to him: a typed question gets
+  /// a silent answer everywhere, also when [aloud] is on.
+  static Future<bool> quietWhenTyped() async =>
+      await _readOrNull(_quietWhenTyped) == '1';
+  static Future<void> setQuietWhenTyped(bool v) =>
+      _writeOrSkip(_quietWhenTyped, v ? '1' : '0');
+
+  /// True when a chat reads its answers to typed messages out loud.
+  static Future<bool> chatReadsAloud() async {
+    if (await quietWhenTyped()) return false;
+    return aloud();
   }
 
   /// "light", "dark" or "phone" (the phone's own choice).

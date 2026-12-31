@@ -17,7 +17,7 @@ import 'package:kevin/photo.dart';
 import 'package:kevin/settings.dart';
 import 'package:kevin/voice.dart';
 
-import 'screens_test.dart' show FakeApi;
+import 'screens_test.dart' show FakeApi, fakePhoneStorage;
 import 'weather_card_test.dart' show hourForm;
 
 /// [ms] of sound that is as loud as [height] (0 = no sound at all).
@@ -808,6 +808,49 @@ void main() {
       await open(t);
       await say(t);
       expect(find.text('Kevin could not answer.'), findsOneWidget);
+      expect(phone.played, isEmpty);
+    });
+
+    Future<void> type(WidgetTester t, String words) async {
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), words);
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    testWidgets('a typed question gets a spoken answer at first', (t) async {
+      fakePhoneStorage(t);
+      await open(t);
+      await type(t, 'What time is it?');
+      expect(phone.played, ['Reply to: What time is it?']);
+    });
+
+    testWidgets('with "Only speak when I talk", a typed question gets a silent '
+        'answer and a spoken one a spoken answer', (t) async {
+      fakePhoneStorage(t)['quiet-when-typed'] = '1';
+      await open(t);
+      await type(t, 'What time is it?');
+      expect(find.text('Reply to: What time is it?'), findsOneWidget);
+      expect(api.saidOutLoud, isEmpty);
+      expect(phone.played, isEmpty);
+
+      api.heardQueue.add('And the date?');
+      await t.tap(find.byTooltip('Talk to Kevin'));
+      await t.pump();
+      await say(t);
+      expect(phone.played, ['Reply to: And the date?']);
+    });
+
+    testWidgets('with "Only speak when I talk", a typed goodbye closes the '
+        'panel without a word', (t) async {
+      fakePhoneStorage(t)['quiet-when-typed'] = '1';
+      await open(t);
+      await type(t, 'Bye');
+      expect(closed, 1);
       expect(phone.played, isEmpty);
     });
 
