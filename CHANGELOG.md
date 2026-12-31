@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.21.0...v0.22.0) (2026-12-31)
+
+
+### Features
+
+* choose that Kevin only speaks when you talk to him ([#87](https://github.com/Kevin-the-llm/kevin-app/issues/87)) ([c7ad7dd](https://github.com/Kevin-the-llm/kevin-app/commit/c7ad7dd944faaa0b78be9cfa9f618454466ed0d4))
+
+
+### Bug Fixes
+
+* Kevin no longer shows the same notification again and again ([#88](https://github.com/Kevin-the-llm/kevin-app/issues/88)) ([692d1d0](https://github.com/Kevin-the-llm/kevin-app/commit/692d1d0e01c76b8d3351ba8b24d2aacce3bd04f3))
+
 ## [0.21.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.20.1...v0.21.0) (2026-12-31)
 
 
