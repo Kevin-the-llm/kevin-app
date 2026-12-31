@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.20.1](https://github.com/Kevin-the-llm/kevin-app/compare/v0.20.0...v0.20.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* Kevin no longer talks as if another app does his work offline ([#81](https://github.com/Kevin-the-llm/kevin-app/issues/81)) ([93abfaa](https://github.com/Kevin-the-llm/kevin-app/commit/93abfaa9d757f398d8f521be01303a037f26f18c))
+* show only new items in the number on "Kevin watches" ([#80](https://github.com/Kevin-the-llm/kevin-app/issues/80)) ([9dc2cab](https://github.com/Kevin-the-llm/kevin-app/commit/9dc2cab5bf8a0fbac0cca701583f60908a92624a))
+* start timers and alarms before Kevin speaks ([#79](https://github.com/Kevin-the-llm/kevin-app/issues/79)) ([204c13d](https://github.com/Kevin-the-llm/kevin-app/commit/204c13dd241448b3e1cf58bd93c37f9f6c176538))
+
 ## [0.20.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.19.0...v0.20.0) (2026-12-30)
 
 
