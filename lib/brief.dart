@@ -25,6 +25,7 @@ class Brief {
     this.tasks = const [],
     this.reminders = const [],
     this.unreachable = const [],
+    this.hasAnyPart = true,
   });
   final DateTime madeAt;
   final List<DayEvent> events;
@@ -36,7 +37,7 @@ class Brief {
   final List<BriefPart> unreachable;
 
   /// False when no server answered: then there is nothing to say of the day.
-  bool get hasAnyPart => unreachable.length < BriefPart.values.length;
+  final bool hasAnyPart;
 
   DateTime get today => DateTime(madeAt.year, madeAt.month, madeAt.day);
   DateTime get tomorrow => DateTime(today.year, today.month, today.day + 1);
@@ -102,11 +103,14 @@ class Brief {
 Future<Brief> getBrief(Api api, DateTime now) async {
   final servers = await _serverListOrNull(api);
   final unreachable = <BriefPart>[];
+  var hasAnyPart = false;
   var isSignedOut = false;
 
   Future<List<T>> read<T>(BriefPart part, Future<List<T>> answer) async {
     try {
-      return await answer;
+      final items = await answer;
+      hasAnyPart = true;
+      return items;
     } on SignedOut {
       isSignedOut = true;
     } on ApiError catch (problem) {
@@ -136,6 +140,7 @@ Future<Brief> getBrief(Api api, DateTime now) async {
     tasks: tasks,
     reminders: reminders,
     unreachable: unreachable,
+    hasAnyPart: hasAnyPart,
   );
 }
 

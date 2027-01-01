@@ -33,6 +33,7 @@ class BriefHome extends FakeApi {
   /// What the calendar throws instead of an answer.
   Object? calendarProblem;
   bool isOffline = false;
+  bool remindersFail = false;
 
   @override
   Future<dynamic> serverList() async {
@@ -88,7 +89,7 @@ class BriefHome extends FakeApi {
 
   @override
   Future<List<Reminder>> reminders() async {
-    if (isOffline) throw const SocketException('no network');
+    if (isOffline || remindersFail) throw const SocketException('no network');
     return [
       Reminder('r1', DateTime(2026, 12, 30, 17), 'Call mom'),
       Reminder('r2', DateTime(2026, 12, 30, 9), 'Rang already'),
@@ -248,6 +249,17 @@ void main() {
 
     testWidgets('has no card when nothing answers', (t) async {
       final home = BriefHome()..isOffline = true;
+      await t.pumpWidget(app(HomeScreen(api: home, onSignedOut: () {})));
+      await t.pumpAndSettle();
+      expect(find.text('Your day'), findsNothing);
+    });
+
+    testWidgets('has no card when the only part of this home is down', (
+      t,
+    ) async {
+      final home = BriefHome()
+        ..servers = {}
+        ..remindersFail = true;
       await t.pumpWidget(app(HomeScreen(api: home, onSignedOut: () {})));
       await t.pumpAndSettle();
       expect(find.text('Your day'), findsNothing);
