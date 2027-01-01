@@ -599,7 +599,8 @@ class QuietSpeaker implements VoiceDevice {
   @override
   Future<bool> allowed() async => true;
   @override
-  Future<Stream<Uint8List>> listen() async => const Stream.empty();
+  Future<Stream<Uint8List>> listen({bool whileKevinTalks = false}) async =>
+      const Stream.empty();
   @override
   Future<void> stopListening() async {}
   @override

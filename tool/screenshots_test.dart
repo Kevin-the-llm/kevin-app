@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
+import 'package:kevin/brief_screen.dart';
+import 'package:kevin/demo_api.dart';
 import 'package:kevin/document.dart';
 import 'package:kevin/errands.dart';
 import 'package:kevin/kevin_avatar.dart';
@@ -21,6 +23,7 @@ import 'package:kevin/stage.dart';
 import 'package:kevin/voice.dart';
 import 'package:kevin/weather_card.dart';
 
+import '../test/brief_test.dart' as brief show BriefHome, now;
 import '../test/screens_test.dart' show FakeApi;
 import '../test/voice_test.dart' show FakeVoice;
 import '../test/weather_card_test.dart' show dayForm, hourForm;
@@ -78,6 +81,25 @@ void main() {
       HomeScreen(api: FakeApi(), onSignedOut: () {}),
       mode: Brightness.dark,
     );
+  });
+  testWidgets('brief', (t) async {
+    for (final mode in Brightness.values) {
+      await shot(
+        t,
+        'brief-${mode.name}',
+        BriefScreen(
+          key: ValueKey(mode),
+          api: brief.BriefHome(),
+          onSignedOut: () {},
+          now: () => brief.now,
+        ),
+        mode: mode,
+        size: const Size(390, 1180),
+      );
+    }
+  });
+  testWidgets('home with a brief', (t) async {
+    await shot(t, 'home-brief', HomeScreen(api: DemoApi(), onSignedOut: () {}));
   });
   testWidgets('chat', (t) async {
     final api = FakeApi();

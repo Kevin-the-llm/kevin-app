@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 
 import 'api.dart';
+import 'day_copy.dart';
 import 'document.dart';
 import 'found_task.dart';
 import 'photo.dart';
@@ -235,7 +236,49 @@ class DemoApi extends Api {
   }
 
   @override
-  Future<dynamic> serverList() async => null;
+  Future<dynamic> serverList() async => const {
+    'calendar': 'https://calendar.example.com',
+    'tasks': 'https://tasks.example.com',
+  };
+
+  /// Today's and tomorrow's plans. A change to an event does nothing.
+  @override
+  Future<dynamic> calendar(
+    String method,
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+  }) async => {
+    'instances': [
+      _event('Dentist', 'Main Street 12', daysFromNow: 0, hour: 15),
+      _event('Movie night', 'Home', daysFromNow: 0, hour: 20),
+      _event('Camping', 'Lake park', daysFromNow: 1, hour: 16),
+    ],
+  };
+
+  static Map<String, dynamic> _event(
+    String title,
+    String location, {
+    required int daysFromNow,
+    required int hour,
+  }) {
+    final now = DateTime.now();
+    final day = now.day + daysFromNow;
+    return {
+      'title': title,
+      'location': location,
+      'all_day': false,
+      'start': DateTime(now.year, now.month, day, hour).toIso8601String(),
+      'end': DateTime(now.year, now.month, day, hour + 1).toIso8601String(),
+    };
+  }
+
+  @override
+  Future<dynamic> tasks(String method, String path) async => {
+    'tasks': [
+      {'title': 'Buy milk', 'date': dateText(DateTime.now())},
+    ],
+  };
 
   @override
   Future<List<Proposal>> proposals() async => const [];
