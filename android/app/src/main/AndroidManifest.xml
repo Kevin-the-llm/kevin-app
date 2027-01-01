@@ -197,6 +197,8 @@
         <!-- Kevin starts directions in one of these on this device. -->
         <package android:name="io.github.kevin_the_llm.kevinmaps"/>
         <package android:name="com.google.android.apps.maps"/>
+        <!-- Kevin tells Kevin Tasks that there is news (KevinActivity.kt). -->
+        <provider android:authorities="io.github.kevin_the_llm.kevintasks.sync"/>
         <!-- Kevin sets a timer or an alarm in the phone's clock app. -->
         <intent>
             <action android:name="android.intent.action.SET_TIMER"/>
