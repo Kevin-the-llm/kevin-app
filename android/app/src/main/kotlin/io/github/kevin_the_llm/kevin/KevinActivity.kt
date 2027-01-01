@@ -35,8 +35,9 @@ import kotlin.concurrent.thread
  * lib/music.dart): music in YouTube Music, directions in a maps app, an
  * app's page in a store (lib/app_card_view.dart), a timer
  * or an alarm in the clock app, and the lock of the phone. Each call answers
- * null when it worked, or a short word for what went wrong. Two answer with
- * data: "photo", with a photo from the camera or photos from the gallery, and
+ * null when it worked, or a short word for what went wrong. These answer with
+ * data: "photo", with a photo from the camera or photos from the gallery,
+ * "files" and "pdfPages", with files and pages (PhoneFiles.kt), and
  * "position", with where the phone is (PhonePosition.kt). */
 open class KevinActivity : FlutterActivity() {
     /* True while the person unlocks the phone for the panel. */
@@ -75,6 +76,10 @@ open class KevinActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "photo" -> photo(call.argument<String>("from") ?: "gallery", result)
+                    "files" -> pickFiles(result)
+                    "pdfPages" -> pdfPages(
+                        call.argument<ByteArray>("pdf") ?: ByteArray(0),
+                        call.argument<Int>("most") ?: 0, result)
                     "frame" -> frame(call.argument<String>("path") ?: "", result)
                     "openApp" -> {
                         startActivity(Intent(this, MainActivity::class.java)
@@ -384,6 +389,53 @@ open class KevinActivity : FlutterActivity() {
         openCamera()
     }
 
+    // --- files for Kevin -----------------------------------------------------
+
+    protected val phoneFiles by lazy { PhoneFiles(this) { shrink(it) } }
+    private var filesWait: MethodChannel.Result? = null
+
+    /* Opens the phone's file picker. The answer comes in onActivityResult. The
+     * picker needs no permission: it gives only the files the person picks. */
+    private fun pickFiles(result: MethodChannel.Result) {
+        filesWait?.success(null)
+        filesWait = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        try {
+            startActivityForResult(intent, PICK_FILES)
+        } catch (e: ActivityNotFoundException) {
+            filesWait = null
+            result.success(mapOf("error" to "missing"))
+        }
+    }
+
+    private fun answerFiles(uris: List<Uri>) {
+        val result = filesWait ?: return
+        filesWait = null
+        if (uris.isEmpty()) {
+            result.success(null)
+            return
+        }
+        thread {
+            val files = phoneFiles.readAll(uris)
+            runOnUiThread { result.success(mapOf("files" to files)) }
+        }
+    }
+
+    private fun pdfPages(pdf: ByteArray, most: Int, result: MethodChannel.Result) {
+        thread {
+            val pages = try {
+                phoneFiles.pdfPages(pdf, most)
+            } catch (e: Exception) {
+                // A broken PDF, or one with a password.
+                mapOf("error" to "unreadable")
+            }
+            runOnUiThread { result.success(pages) }
+        }
+    }
+
     /* The camera app, which writes its photo into PhotoProvider's one file. */
     private fun openCamera() {
         File(cacheDir, PhotoProvider.FILE).delete()
@@ -443,6 +495,10 @@ open class KevinActivity : FlutterActivity() {
     @Deprecated("FlutterActivity still delivers results here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_FILES) {
+            answerFiles(if (resultCode == Activity.RESULT_OK) picked(data) else emptyList())
+            return
+        }
         if (requestCode != TAKE_PHOTO && requestCode != PICK_PHOTO) return
         val result = photoWait ?: return
         photoWait = null
@@ -478,7 +534,7 @@ open class KevinActivity : FlutterActivity() {
         }.start()
     }
 
-    /* The photos the picker gave back, in the order picked: several come in
+    /* The photos or files the picker gave back, in the order picked: several come in
      * clipData, one may come only in data. At most [MAX_PICK]. */
     private fun picked(data: Intent?): List<Uri> {
         if (data == null) return emptyList()
@@ -572,6 +628,7 @@ open class KevinActivity : FlutterActivity() {
         const val PICK_PHOTO = 4102
         const val ASK_CAMERA = 4103
         const val ASK_POSITION = 4104
+        const val PICK_FILES = 4105
         const val MAX_SIDE = 2048
         const val MAX_PICK = 10
         // A live camera frame is smaller: it goes with every sentence.

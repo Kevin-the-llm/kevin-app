@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'api.dart';
 import 'day_copy.dart';
+import 'document.dart';
 import 'found_task.dart';
 import 'photo.dart';
 import 'proposal.dart';
@@ -227,6 +228,11 @@ class DemoApi extends Api {
   @override
   Future<Map<String, dynamic>> sendPhoto(Photo photo) async {
     throw ApiError(0, 'Photos need your own Kevin server.');
+  }
+
+  @override
+  Future<SentDocument> sendDocument(Document document) async {
+    throw ApiError(0, 'Files need your own Kevin server.');
   }
 
   @override
