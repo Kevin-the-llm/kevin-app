@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.Message
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlin.concurrent.thread
 
 /* The Kevin app itself. What it can do on the phone is in KevinActivity.
  *
@@ -15,6 +16,9 @@ import io.flutter.plugin.common.MethodChannel
  * the app keeps it until the home screen asks for it ("takeType"), and
  * tells the home screen ("type") when the app was already open. The home
  * screen then opens a new chat (lib/widget_taps.dart).
+ *
+ * It is also in the Share menu of other apps. What they share waits in the same
+ * way ("takeShared" and "shared"), and goes into a new chat (lib/shared.dart).
  *
  * The settings page sets the wake word through it ("wake_word", WakeWord.kt).
  *
@@ -27,6 +31,8 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : KevinActivity() {
     private var typeWaiting = false
     private var widgetChannel: MethodChannel? = null
+    private var sharedWaiting: Intent? = null
+    private var sharedChannel: MethodChannel? = null
     private var offlineChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +42,7 @@ class MainActivity : KevinActivity() {
         val fromRecents = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (savedInstanceState == null && !fromRecents) {
             typeWaiting = intent?.action == KevinWidget.TYPE
+            if (isShared(intent)) sharedWaiting = intent
         }
         super.onCreate(savedInstanceState)
         KevinWidget.refresh(this)
@@ -57,6 +64,12 @@ class MainActivity : KevinActivity() {
                         }
                         else -> result.notImplemented()
                     }
+                }
+            }
+        sharedChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/shared")
+            .also {
+                it.setMethodCallHandler { call, result ->
+                    if (call.method == "takeShared") takeShared(result) else result.notImplemented()
                 }
             }
         MethodChannel(engine.dartExecutor.binaryMessenger, "io.github.kevin_the_llm.kevin/wake_word")
@@ -146,6 +159,23 @@ class MainActivity : KevinActivity() {
         false
     }
 
+    private fun isShared(intent: Intent?): Boolean =
+        intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
+
+    /* What another app shared, once, or null when nothing waits. */
+    private fun takeShared(result: MethodChannel.Result) {
+        val shared = sharedWaiting
+        sharedWaiting = null
+        if (shared == null) {
+            result.success(null)
+            return
+        }
+        thread {
+            val content = phoneFiles.readShared(shared)
+            runOnUiThread { result.success(content) }
+        }
+    }
+
     /* A closed window never says that its talk ended. */
     override fun onDestroy() {
         WakeWord.talkEnded(TALK)
@@ -162,6 +192,10 @@ class MainActivity : KevinActivity() {
         if (intent.action == KevinWidget.TYPE) {
             typeWaiting = true
             widgetChannel?.invokeMethod("type", null)
+        }
+        if (isShared(intent)) {
+            sharedWaiting = intent
+            sharedChannel?.invokeMethod("shared", null)
         }
     }
 }

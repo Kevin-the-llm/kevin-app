@@ -11,10 +11,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
+import 'package:kevin/document.dart';
 import 'package:kevin/errands.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/settings.dart';
+import 'package:kevin/shared.dart';
 import 'package:kevin/stage.dart';
 import 'package:kevin/voice.dart';
 import 'package:kevin/weather_card.dart';
@@ -83,6 +85,61 @@ void main() {
       t,
       'chat',
       ChatScreen(api: api, conversation: api.chats.first, onSignedOut: () {}),
+    );
+  });
+  testWidgets('files', (t) async {
+    final api = FakeApi();
+    api.store['c1'] = [
+      Message(
+        id: 'ask',
+        fromUser: true,
+        text: 'When does the lease end?',
+        tools: const [],
+        pictures: const [],
+        documents: const ['Lease 2027.pdf'],
+        failed: false,
+      ),
+      Message(
+        id: 'answer',
+        fromUser: false,
+        text: 'It ends on July 31, 2027.',
+        tools: const [],
+        pictures: const [],
+        failed: false,
+      ),
+    ];
+    final files = PickedFiles(
+      documents: [
+        Document(
+          'Menu for the school year.pdf',
+          'application/pdf',
+          Uint8List(1),
+        ),
+        Document('Prices.xlsx', 'text/csv', Uint8List(1)),
+      ],
+    );
+    for (final mode in Brightness.values) {
+      await shot(
+        t,
+        'files-${mode.name}',
+        ChatScreen(
+          key: ValueKey(mode),
+          api: api,
+          conversation: api.chats.first,
+          shared: SharedContent(
+            text: 'https://news.example/school-lunch',
+            files: files,
+          ),
+          onSignedOut: () {},
+        ),
+        mode: mode,
+      );
+    }
+    await t.tap(find.byTooltip('Send Kevin photos or files'));
+    await t.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('shots/files-menu.png'),
     );
   });
   testWidgets('weather', (t) async {

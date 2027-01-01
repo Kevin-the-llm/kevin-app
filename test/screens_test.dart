@@ -17,7 +17,9 @@ import 'package:kevin/look.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/music.dart';
 import 'package:kevin/nudges.dart';
+import 'package:kevin/document.dart';
 import 'package:kevin/photo.dart';
+import 'package:kevin/shared.dart';
 import 'package:kevin/picture.dart';
 import 'package:kevin/proposal.dart';
 import 'package:kevin/settings.dart';
@@ -27,6 +29,14 @@ import 'package:kevin/video.dart';
 import 'package:kevin/voice.dart';
 
 import 'store_upgrade_test.dart' show useSecureBox;
+
+/// Opens the "+" next to the message box and picks [choice].
+Future<void> pickFrom(WidgetTester t, String choice) async {
+  await t.tap(find.byTooltip('Send Kevin photos or files'));
+  await t.pumpAndSettle();
+  await t.tap(find.text(choice));
+  await t.pumpAndSettle();
+}
 
 class FakeApi extends Api {
   FakeApi() : super('https://chat.example', refreshCookie: 'refreshToken=x');
@@ -201,6 +211,30 @@ class FakeApi extends Api {
       'height': photo.height,
     };
   }
+
+  final documents = <Document>[];
+
+  /// Names of files that the server finds no words in.
+  final scans = <String>{};
+
+  /// How many letters the server finds in a file.
+  int documentLength = 10;
+
+  @override
+  Future<SentDocument> sendDocument(Document document) async {
+    if (scans.contains(document.name)) throw NoWordsInDocument(document.name);
+    documents.add(document);
+    return SentDocument({
+      'file_id': document.name,
+      'type': document.type,
+    }, documentLength);
+  }
+
+  @override
+  Future<int> documentTokens(
+    String? conversationId, {
+    required int newDocuments,
+  }) async => 1000;
 
   @override
   Future<String> send(
@@ -955,8 +989,7 @@ void main() {
     await t.pumpAndSettle();
 
     // Picked, then removed: nothing is sent with the next message.
-    await t.tap(find.byTooltip('Send Kevin photos'));
-    await t.pumpAndSettle();
+    await pickFrom(t, 'Photos');
     expect(asked.last, {'from': 'gallery'});
     await t.tap(find.bySemanticsLabel('Remove the photo'));
     await t.pumpAndSettle();
@@ -1008,8 +1041,7 @@ void main() {
     await t.pumpAndSettle();
 
     // Three picked at once; the second is taken off again.
-    await t.tap(find.byTooltip('Send Kevin photos'));
-    await t.pumpAndSettle();
+    await pickFrom(t, 'Photos');
     expect(find.bySemanticsLabel('Remove the photo'), findsNWidgets(3));
     await t.tap(find.bySemanticsLabel('Remove the photo').at(1));
     await t.pumpAndSettle();
@@ -1023,6 +1055,149 @@ void main() {
     expect([for (final p in api.photos) p.width], [1, 3]);
     expect(api.sent.single.$1, 'What do you see in these pictures?');
     expect(api.sentFiles.single, hasLength(2));
+  });
+
+  /// Answers the phone's calls, like "files" and "pdfPages".
+  void answerPhone(Map<String, Object?> answers) {
+    final phone =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('io.github.kevin_the_llm.kevin/music');
+    phone.setMockMethodCallHandler(channel, (call) async {
+      return answers[call.method];
+    });
+    addTearDown(() => phone.setMockMethodCallHandler(channel, null));
+  }
+
+  Map<String, Object> phoneFile(String name) => {
+    'name': name,
+    'type': 'application/octet-stream',
+    'bytes': Uint8List.fromList([1, 2]),
+  };
+
+  Future<void> showNewChat(WidgetTester t, FakeApi api) async {
+    await t.pumpWidget(
+      app(ChatScreen(api: api, conversation: null, onSignedOut: () {})),
+    );
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tapSend(WidgetTester t) async {
+    await t.tap(find.byTooltip('Send'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('files go with the next message, and can be removed', (t) async {
+    answerPhone({
+      'files': {
+        'files': [
+          phoneFile('lease.pdf'),
+          phoneFile('wrong.txt'),
+          phoneFile('song.mp3'),
+        ],
+      },
+    });
+    final api = FakeApi();
+    await showNewChat(t, api);
+
+    await pickFrom(t, 'Files');
+    expect(find.textContaining('song.mp3'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Remove wrong.txt'));
+    await t.pumpAndSettle();
+    await tapSend(t);
+
+    expect([for (final d in api.documents) d.name], ['lease.pdf']);
+    expect(api.documents.single.type, 'application/pdf');
+    expect(api.sent.single.$1, 'What is in this file?');
+    expect(api.quickAsked, isEmpty);
+  });
+
+  testWidgets('a scan goes as photos of its pages', (t) async {
+    answerPhone({
+      'files': {
+        'files': [phoneFile('scan.pdf')],
+      },
+      'pdfPages': {
+        'pages': 14,
+        'photos': [
+          for (var page = 0; page < 10; page++)
+            {
+              'bytes': Uint8List.fromList([page]),
+              'width': 5,
+              'height': 7,
+            },
+        ],
+      },
+    });
+    final api = FakeApi()..scans.add('scan.pdf');
+    await showNewChat(t, api);
+    await pickFrom(t, 'Files');
+    await tapSend(t);
+
+    expect(api.photos, hasLength(10));
+    expect(api.sentFiles.single, hasLength(10));
+    expect(find.textContaining('first 10 of the 14 pages'), findsOneWidget);
+  });
+
+  testWidgets('a file Kevin can not read stays for one more try', (t) async {
+    answerPhone({
+      'files': {
+        'files': [phoneFile('scan.pdf')],
+      },
+      'pdfPages': {'error': 'unreadable'},
+    });
+    final api = FakeApi()..scans.add('scan.pdf');
+    await showNewChat(t, api);
+    await pickFrom(t, 'Files');
+    await tapSend(t);
+
+    expect(api.sent, isEmpty);
+    expect(find.text('Kevin found no words in scan.pdf.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Remove scan.pdf'), findsOneWidget);
+  });
+
+  testWidgets('a long file says that Kevin may not read it all', (t) async {
+    answerPhone({
+      'files': {
+        'files': [phoneFile('book.pdf')],
+      },
+    });
+    final api = FakeApi()..documentLength = 5000;
+    await showNewChat(t, api);
+    await pickFrom(t, 'Files');
+    await tapSend(t);
+    expect(find.textContaining('book.pdf is long'), findsOneWidget);
+  });
+
+  testWidgets('a shared link and file wait in a new chat for Send', (t) async {
+    final api = FakeApi();
+    final shared = SharedContent(
+      text: 'https://news.example/story',
+      files: filesFrom([phoneFile('menu.pdf')]),
+    );
+    await t.pumpWidget(
+      app(
+        ChatScreen(
+          api: api,
+          conversation: null,
+          shared: shared,
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('https://news.example/story'), findsOneWidget);
+    expect(find.text('menu.pdf'), findsOneWidget);
+    expect(api.sent, isEmpty);
+
+    await t.tap(find.bySemanticsLabel('Remove menu.pdf'));
+    await t.pumpAndSettle();
+    await tapSend(t);
+    expect(
+      api.sent.single.$1,
+      'What does this page say? https://news.example/story',
+    );
   });
 
   testWidgets('no more than the most photos go with one message', (t) async {
@@ -1055,10 +1230,8 @@ void main() {
     );
     await t.pumpAndSettle();
 
-    await t.tap(find.byTooltip('Send Kevin photos'));
-    await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Send Kevin photos'));
-    await t.pumpAndSettle();
+    await pickFrom(t, 'Photos');
+    await pickFrom(t, 'Photos');
     expect(find.textContaining('Up to $maxPhotos photos'), findsOneWidget);
     await t.tap(find.byTooltip('Send'));
     await t.pump();
@@ -2391,7 +2564,7 @@ void main() {
     expect(find.byTooltip('Talk with Kevin'), findsNothing);
     expect(find.byTooltip('Take a photo for Kevin'), findsNothing);
     expect(
-      find.byTooltip('Send Kevin photos'),
+      find.byTooltip('Send Kevin photos or files'),
       findsOneWidget,
     ); // gallery stays
     expect(find.byTooltip('Send'), findsOneWidget);
