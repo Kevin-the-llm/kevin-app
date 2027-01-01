@@ -63,22 +63,24 @@ open class KevinActivity : FlutterActivity() {
                         call.argument<String>("name") ?: ""))
                     "call" -> result.success(call(call.argument<String>("number") ?: ""))
                     "position" -> position(call.argument<Boolean>("mayAsk") ?: false, result)
-                    "timer" -> result.success(clock.setTimer(
-                        call.argument<Int>("seconds") ?: 0, call.argument<String>("label") ?: ""))
-                    "alarm" -> result.success(clock.setAlarm(
+                    "timer" -> clock.setTimer(
+                        call.argument<Int>("seconds") ?: 0,
+                        call.argument<String>("label") ?: "") { result.success(it) }
+                    "alarm" -> clock.setAlarm(
                         call.argument<Int>("hour") ?: 0,
                         call.argument<Int>("minute") ?: 0,
-                        call.argument<String>("label") ?: ""))
-                    "cancelAlarm" -> result.success(
-                        clock.cancelAlarm(call.argument<String>("which") ?: "only"))
-                    "cancelAlarmAt" -> result.success(clock.cancelAlarmAt(
-                        call.argument<Int>("hour") ?: 0, call.argument<Int>("minute") ?: 0))
-                    "changeAlarm" -> result.success(clock.changeAlarm(
+                        call.argument<String>("label") ?: "") { result.success(it) }
+                    "cancelAlarm" -> clock.cancelAlarm(
+                        call.argument<String>("which") ?: "only") { result.success(it) }
+                    "cancelAlarmAt" -> clock.cancelAlarmAt(
+                        call.argument<Int>("hour") ?: 0,
+                        call.argument<Int>("minute") ?: 0) { result.success(it) }
+                    "changeAlarm" -> clock.changeAlarm(
                         call.argument<Int>("oldHour") ?: 0,
                         call.argument<Int>("oldMinute") ?: 0,
                         call.argument<Int>("hour") ?: 0,
-                        call.argument<Int>("minute") ?: 0))
-                    "cancelTimer" -> result.success(clock.cancelTimer())
+                        call.argument<Int>("minute") ?: 0) { result.success(it) }
+                    "cancelTimer" -> clock.cancelTimer { result.success(it) }
                     "flashlight" -> result.success(
                         settings.flashlight(call.argument<Boolean>("isOn") ?: false))
                     "doNotDisturb" -> settings.doNotDisturb(
@@ -114,6 +116,11 @@ open class KevinActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        clock.onResume()
     }
 
     /* Kevin Tasks gets its news from home now, so that a reminder for in five
