@@ -1,7 +1,7 @@
 // Kevin plays music on this phone or tablet, in YouTube Music, starts
 // directions in Kevin Maps or Google Maps (a "navigate" step, device "maps"),
-// and sets a timer or an alarm in the clock app ("timer" and "alarm", device
-// "clock").
+// sets and cancels timers and alarms in the clock app (device "clock"), and
+// changes the flashlight, Do Not Disturb and the brightness (device "phone").
 //
 // The home server plays nothing. When a person asks for music, Kevin calls
 // a music tool on the server. The tool checks the request and answers with a
@@ -26,27 +26,42 @@ const musicActions = {
   'volume_down',
 };
 
-/// One thing for an app on this device: the music app, or Kevin Maps
-/// or Google Maps ("navigate").
+/// The clock steps after which the clock app is in front: it does not tell
+/// Kevin what it found, so the person sees it there.
+const _opensClock = {'cancel_alarm', 'change_alarm', 'cancel_timer'};
+
+const _phoneSettings = {'flashlight', 'do_not_disturb', 'brightness'};
+
+/// One thing for an app on this device (the music app, a maps app, the clock
+/// app), or for a setting of the phone.
 class MusicStep {
   const MusicStep(this.action, [this.search = '', this.mode = '']);
   final String action;
 
   /// What to look for ("play"), where to go ("navigate"), or what a timer
-  /// or an alarm is for.
+  /// or an alarm is for. For "change_alarm": its old time.
   final String search;
 
   /// How to travel, for "navigate": driving, walking, bicycling, two-wheeler.
-  /// For "timer": its seconds. For "alarm": its time, as "hour:minute".
+  /// For "timer": its seconds. For "alarm" and "change_alarm": its time, as
+  /// "hour:minute". For "cancel_alarm": its time, or next, all or only. For a
+  /// setting of the phone: on, off, up, down or a percentage.
   final String mode;
 
   /// Another app comes to the front and makes sound, so a spoken talk ends.
   bool get starts =>
       action == 'play' || action == 'resume' || action == 'navigate';
 
-  /// The clock app does it in the background and makes no sound yet, so it
-  /// does not wait until Kevin has finished speaking.
-  bool get isForClock => action == 'timer' || action == 'alarm';
+  /// The clock app comes to the front, so a spoken talk ends.
+  bool get opensClock => _opensClock.contains(action);
+
+  /// It makes no sound, so it does not wait until Kevin has finished
+  /// speaking.
+  bool get comesBeforeSpeech =>
+      action == 'timer' ||
+      action == 'alarm' ||
+      opensClock ||
+      _phoneSettings.contains(action);
 
   @override
   bool operator ==(Object other) =>
@@ -61,6 +76,48 @@ class MusicStep {
 }
 
 const travelModes = {'driving', 'walking', 'bicycling', 'two-wheeler'};
+
+/// "hour:minute" from two numbers of a form, or null when they are no time.
+String? _time(Object? hour, Object? minute) {
+  if (hour is! int || minute is! int) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return '$hour:$minute';
+}
+
+/// The step that cancels or changes an alarm or a timer, or null.
+MusicStep? _cancelStep(Map<dynamic, dynamic> form) {
+  final time = _time(form['hour'], form['minute']);
+  switch (form['do']) {
+    case 'cancel_timer':
+      return const MusicStep('cancel_timer');
+    case 'change_alarm':
+      final oldTime = _time(form['old_hour'], form['old_minute']);
+      if (oldTime == null || time == null) return null;
+      return MusicStep('change_alarm', oldTime, time);
+    case 'cancel_alarm':
+      final which = form['which'];
+      if (which == 'next' || which == 'all' || which == 'only') {
+        return MusicStep('cancel_alarm', '', '$which');
+      }
+      if (which != 'time' || time == null) return null;
+      return MusicStep('cancel_alarm', '', time);
+  }
+  return null;
+}
+
+/// The step that changes a setting of the phone, or null.
+MusicStep? _phoneStep(Map<dynamic, dynamic> form) {
+  final setting = '${form['do']}';
+  final value = '${form['value']}';
+  if (setting == 'flashlight' || setting == 'do_not_disturb') {
+    if (value != 'on' && value != 'off') return null;
+    return MusicStep(setting, '', value);
+  }
+  if (setting != 'brightness') return null;
+  final isPercentage = RegExp(r'^(?:\d{1,2}|100)$').hasMatch(value);
+  if (value != 'up' && value != 'down' && !isPercentage) return null;
+  return MusicStep(setting, '', value);
+}
 
 /// The step in a music tool's answer, or null when it is not one.
 MusicStep? musicStep(String toolOutput) {
@@ -78,7 +135,10 @@ MusicStep? musicStep(String toolOutput) {
         travelModes.contains(mode) ? mode : 'driving',
       );
     }
+    if (form is Map && form['device'] == 'phone') return _phoneStep(form);
     if (form is Map && form['device'] == 'clock') {
+      final cancelStep = _cancelStep(form);
+      if (cancelStep != null) return cancelStep;
       final label = '${form['label'] ?? ''}'.trim();
       if (label.length > 40) return null;
       final seconds = form['seconds'],
@@ -139,11 +199,32 @@ Future<String?> _onDevice(MusicStep step) async {
         'minute': int.parse(step.mode.split(':')[1]),
         'label': step.search,
       }),
+      'cancel_alarm' => await _cancelAlarm(step.mode),
+      'change_alarm' => await _channel.invokeMethod<String>('changeAlarm', {
+        'oldHour': int.parse(step.search.split(':')[0]),
+        'oldMinute': int.parse(step.search.split(':')[1]),
+        'hour': int.parse(step.mode.split(':')[0]),
+        'minute': int.parse(step.mode.split(':')[1]),
+      }),
+      'cancel_timer' => await _channel.invokeMethod<String>('cancelTimer'),
+      'flashlight' => await _channel.invokeMethod<String>('flashlight', {
+        'isOn': step.mode == 'on',
+      }),
+      'do_not_disturb' => await _channel.invokeMethod<String>('doNotDisturb', {
+        'isOn': step.mode == 'on',
+      }),
+      'brightness' => await _channel.invokeMethod<String>('brightness', {
+        'value': step.mode,
+      }),
       _ => await _channel.invokeMethod<String>('key', {'action': step.action}),
     };
+    if (_phoneSettings.contains(step.action)) {
+      return settingProblem(step.action, no);
+    }
     final app = switch (step.action) {
       'navigate' => 'A maps app',
       'timer' || 'alarm' => 'A clock app',
+      _ when step.opensClock => 'A clock app',
       _ => 'YouTube Music',
     };
     return switch (no) {
@@ -156,6 +237,40 @@ Future<String?> _onDevice(MusicStep step) async {
   }
 }
 
+/// Cancels the alarm at a time like "7:0", or the next, all or only one.
+Future<String?> _cancelAlarm(String which) {
+  final time = which.split(':');
+  if (time.length != 2) {
+    return _channel.invokeMethod<String>('cancelAlarm', {'which': which});
+  }
+  return _channel.invokeMethod<String>('cancelAlarmAt', {
+    'hour': int.parse(time[0]),
+    'minute': int.parse(time[1]),
+  });
+}
+
+/// Words for why [setting] did not change, from the phone's short word [no].
+/// Null when it did change.
+String? settingProblem(String setting, String? no) {
+  final name = switch (setting) {
+    'flashlight' => 'the flashlight',
+    'do_not_disturb' => 'Do Not Disturb',
+    _ => 'the brightness',
+  };
+  return switch (no) {
+    null => null,
+    'not_allowed' =>
+      "I can't change $name yet. Allow Kevin on the page I opened, "
+          'then ask me again.',
+    'still_on' =>
+      "Do Not Disturb is still on, because I didn't turn it on. "
+          "Turn it off in your phone's quick settings.",
+    'missing' => 'This device has no flashlight.',
+    'busy' => "The camera is in use, so I can't change the flashlight now.",
+    _ => "I couldn't change $name.",
+  };
+}
+
 /// Does all steps of one answer, in order. Returns the first problem, or null.
 Future<String?> runMusicSteps(List<MusicStep> steps) async {
   for (final s in steps) {
@@ -165,15 +280,15 @@ Future<String?> runMusicSteps(List<MusicStep> steps) async {
   return null;
 }
 
-/// Sets the timers and alarms of one answer, and leaves its other steps.
-/// Returns the first problem, or null.
-Future<String?> runClockSteps(List<MusicStep> steps) =>
-    runMusicSteps(steps.where((step) => step.isForClock).toList());
+/// Does the steps of one answer for the clock app and the phone's settings,
+/// and leaves its other steps. Returns the first problem, or null.
+Future<String?> runStepsBeforeSpeech(List<MusicStep> steps) =>
+    runMusicSteps(steps.where((step) => step.comesBeforeSpeech).toList());
 
 /// Does the steps of one answer that wait until Kevin has finished speaking.
 /// Returns the first problem, or null.
 Future<String?> runStepsAfterSpeech(List<MusicStep> steps) =>
-    runMusicSteps(steps.where((step) => !step.isForClock).toList());
+    runMusicSteps(steps.where((step) => !step.comesBeforeSpeech).toList());
 
 // --- the phone itself, for the assistant panel (voice.dart) -------------------
 

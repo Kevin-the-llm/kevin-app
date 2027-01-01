@@ -11,7 +11,7 @@ import 'api.dart';
 
 /// The tools of a home chat: Home Assistant ("home"), and the music, clock
 /// and maps apps of the phone.
-const homeTools = {'home', 'music', 'clock', 'maps'};
+const homeTools = {'home', 'music', 'clock', 'maps', 'phone'};
 
 /// A short talk, where every answer only used [homeTools].
 bool isHomeChat(List<Message> list) {

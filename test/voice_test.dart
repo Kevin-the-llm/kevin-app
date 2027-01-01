@@ -443,6 +443,41 @@ void main() {
       expect(find.text('A clock app is not on this device.'), findsOneWidget);
     });
 
+    void answerWithPhoneStep(String ask, String kind, String form) {
+      api.heardQueue.add(ask);
+      api.quickAnswers[ask] = QuickAnswer('It is done.', kind, form: form);
+    }
+
+    testWidgets('a cancelled alarm opens the clock app and ends the talk', (
+      t,
+    ) async {
+      final ran = recordSteps();
+      answerWithPhoneStep(
+        'Cancel my next alarm',
+        'clock',
+        '{"device": "clock", "do": "cancel_alarm", "which": "next"}',
+      );
+      await open(t);
+      await say(t);
+      await t.pumpAndSettle();
+      expect(ran, [const MusicStep('cancel_alarm', '', 'next')]);
+      expect(find.byType(VoiceScreen), findsNothing);
+    });
+
+    testWidgets('a setting that did not change is never called done', (
+      t,
+    ) async {
+      recordSteps(problem: 'This device has no flashlight.');
+      answerWithPhoneStep(
+        'Turn on the flashlight',
+        'phone',
+        '{"device": "phone", "do": "flashlight", "value": "on"}',
+      );
+      await open(t);
+      await say(t);
+      expect(phone.played, ['This device has no flashlight.']);
+    });
+
     testWidgets('a card shows in the talk, and a tap ends the talk', (t) async {
       final opened = <String>[];
       openStore = (c) async {

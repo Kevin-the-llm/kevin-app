@@ -20,7 +20,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.RemoteException
-import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
@@ -33,14 +32,18 @@ import kotlin.concurrent.thread
 
 /* What both windows of the app can do on the phone for Kevin (see
  * lib/music.dart): music in YouTube Music, directions in a maps app, an
- * app's page in a store (lib/app_card_view.dart), a timer
- * or an alarm in the clock app, and the lock of the phone. Each call answers
+ * app's page in a store (lib/app_card_view.dart), timers and alarms in the
+ * clock app (PhoneClock.kt), the flashlight, Do Not Disturb and brightness
+ * (PhoneSettings.kt), and the lock of the phone. Each call answers
  * null when it worked, or a short word for what went wrong. Two answer with
  * data: "photo", with a photo from the camera or photos from the gallery, and
  * "position", with where the phone is (PhonePosition.kt). */
 open class KevinActivity : FlutterActivity() {
     /* True while the person unlocks the phone for the panel. */
     protected var unlocking = false
+
+    private val clock by lazy { PhoneClock(this) }
+    private val settings by lazy { PhoneSettings(this) }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -59,13 +62,28 @@ open class KevinActivity : FlutterActivity() {
                         call.argument<String>("name") ?: ""))
                     "call" -> result.success(call(call.argument<String>("number") ?: ""))
                     "position" -> position(call.argument<Boolean>("mayAsk") ?: false, result)
-                    "timer" -> result.success(clock(Intent(AlarmClock.ACTION_SET_TIMER)
-                        .putExtra(AlarmClock.EXTRA_LENGTH, call.argument<Int>("seconds") ?: 0),
+                    "timer" -> result.success(clock.setTimer(
+                        call.argument<Int>("seconds") ?: 0, call.argument<String>("label") ?: ""))
+                    "alarm" -> result.success(clock.setAlarm(
+                        call.argument<Int>("hour") ?: 0,
+                        call.argument<Int>("minute") ?: 0,
                         call.argument<String>("label") ?: ""))
-                    "alarm" -> result.success(clock(Intent(AlarmClock.ACTION_SET_ALARM)
-                        .putExtra(AlarmClock.EXTRA_HOUR, call.argument<Int>("hour") ?: 0)
-                        .putExtra(AlarmClock.EXTRA_MINUTES, call.argument<Int>("minute") ?: 0),
-                        call.argument<String>("label") ?: ""))
+                    "cancelAlarm" -> result.success(
+                        clock.cancelAlarm(call.argument<String>("which") ?: "only"))
+                    "cancelAlarmAt" -> result.success(clock.cancelAlarmAt(
+                        call.argument<Int>("hour") ?: 0, call.argument<Int>("minute") ?: 0))
+                    "changeAlarm" -> result.success(clock.changeAlarm(
+                        call.argument<Int>("oldHour") ?: 0,
+                        call.argument<Int>("oldMinute") ?: 0,
+                        call.argument<Int>("hour") ?: 0,
+                        call.argument<Int>("minute") ?: 0))
+                    "cancelTimer" -> result.success(clock.cancelTimer())
+                    "flashlight" -> result.success(
+                        settings.flashlight(call.argument<Boolean>("isOn") ?: false))
+                    "doNotDisturb" -> settings.doNotDisturb(
+                        call.argument<Boolean>("isOn") ?: false) { result.success(it) }
+                    "brightness" -> result.success(
+                        settings.brightness(call.argument<String>("value") ?: ""))
                     "locked" -> result.success(
                         (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked)
                     "unlock" -> {
@@ -138,21 +156,6 @@ open class KevinActivity : FlutterActivity() {
             null
         } catch (e: ActivityNotFoundException) {
             "missing"
-        }
-    }
-
-    /* A timer or an alarm in the phone's clock app, set at once: the clock
-     * app does not come to the front. */
-    private fun clock(intent: Intent, label: String): String? {
-        intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (label.isNotBlank()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
-        return try {
-            startActivity(intent)
-            null
-        } catch (e: ActivityNotFoundException) {
-            "missing"
-        } catch (e: SecurityException) {
-            "refused"
         }
     }
 

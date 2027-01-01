@@ -37,6 +37,7 @@ import 'offline_chats.dart';
 import 'offline_kevin.dart';
 import 'offline_model.dart';
 import 'quick_clock.dart';
+import 'quick_phone.dart';
 import 'picture.dart';
 import 'proposal_card.dart';
 import 'reminders.dart';
@@ -1026,12 +1027,13 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// What comes after a new answer: set its timers and alarms, read it out
-  /// loud, then the music.
+  /// What comes after a new answer: its steps for the clock and the phone's
+  /// settings, read it out loud, then the music.
   Future<void> _afterAnswer(Message last) async {
-    final clockProblem = await runClockSteps(last.music);
-    if (clockProblem != null && mounted) setState(() => error = clockProblem);
-    if (aloud && mounted) await _readAloud(last.text);
+    final problem = await runStepsBeforeSpeech(last.music);
+    if (problem != null && mounted) setState(() => error = problem);
+    // The answer says that it is done, so the problem is read in its place.
+    if (aloud && mounted) await _readAloud(problem ?? last.text);
     if (last.music.isNotEmpty && mounted) {
       final no = await runStepsAfterSpeech(last.music);
       if (no != null && mounted) setState(() => error = no);
@@ -1264,7 +1266,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     var reachedServer = false;
     try {
       if (sent.isEmpty && _hasOfflineKevin && await _isOutOfReach()) {
-        if (await _setClockOffline(text)) return;
+        if (await _usePhoneOffline(text)) return;
         if (await _showDayOffline(text)) return;
         await _answerOffline(text);
         return;
@@ -1335,10 +1337,10 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Sets the timer or the alarm that [ask] is about, without the model. False
-  /// when it is about something else.
-  Future<bool> _setClockOffline(String ask) async {
-    final answer = quickClock(ask);
+  /// Does what [ask] wants from the clock app or the phone's settings, without
+  /// the model. False when it is about something else.
+  Future<bool> _usePhoneOffline(String ask) async {
+    final answer = quickClock(ask) ?? quickPhone(ask);
     if (answer == null) return false;
     final askedAt = DateTime.now();
     final problem = await runMusicSteps(answer.steps);

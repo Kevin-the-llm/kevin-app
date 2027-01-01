@@ -187,6 +187,95 @@ void main() {
     expect(const MusicStep('timer', '', '60').starts, isFalse);
   });
 
+  test('cancel and change forms become clock steps', () {
+    expect(
+      musicStep(
+        '{"device": "clock", "do": "cancel_alarm", "which": "time", '
+        '"hour": 7, "minute": 0}\nok',
+      ),
+      const MusicStep('cancel_alarm', '', '7:0'),
+    );
+    expect(
+      musicStep('{"device": "clock", "do": "cancel_alarm", "which": "next"}'),
+      const MusicStep('cancel_alarm', '', 'next'),
+    );
+    expect(
+      musicStep(
+        '{"device": "clock", "do": "change_alarm", "old_hour": 7, '
+        '"old_minute": 0, "hour": 7, "minute": 30}',
+      ),
+      const MusicStep('change_alarm', '7:0', '7:30'),
+    );
+    expect(
+      musicStep('{"device": "clock", "do": "cancel_timer"}'),
+      const MusicStep('cancel_timer'),
+    );
+    for (final bad in [
+      '{"device": "clock", "do": "cancel_alarm"}',
+      '{"device": "clock", "do": "cancel_alarm", "which": "time"}',
+      '{"device": "clock", "do": "cancel_alarm", "which": "some"}',
+      '{"device": "clock", "do": "change_alarm", "hour": 7, "minute": 30}',
+    ]) {
+      expect(musicStep(bad), isNull, reason: bad);
+    }
+  });
+
+  test('phone forms become steps for its settings', () {
+    MusicStep? phoneStep(String setting, String value) =>
+        musicStep('{"device": "phone", "do": "$setting", "value": "$value"}');
+    for (final (setting, value) in [
+      ('flashlight', 'on'),
+      ('do_not_disturb', 'off'),
+      ('brightness', '100'),
+      ('brightness', 'up'),
+    ]) {
+      expect(phoneStep(setting, value), MusicStep(setting, '', value));
+    }
+    for (final (setting, value) in [
+      ('flashlight', 'up'),
+      ('do_not_disturb', ''),
+      ('brightness', '101'),
+      ('brightness', '-5'),
+      ('wifi', 'on'),
+    ]) {
+      expect(phoneStep(setting, value), isNull, reason: '$setting $value');
+    }
+  });
+
+  test('only the phone tool changes a setting', () {
+    Message reply(String tool) => Message.fromJson({
+      'messageId': 'm',
+      'isCreatedByUser': false,
+      'content': [
+        {
+          'type': 'tool_call',
+          'tool_call': {
+            'name': tool,
+            'output': '{"device": "phone", "do": "flashlight", "value": "on"}',
+          },
+        },
+      ],
+    });
+    expect(reply('fetch_mcp_web').music, isEmpty);
+    expect(reply('control_phone_mcp_errands').tools, ['phone']);
+    expect(reply('control_phone_mcp_errands').music, [
+      const MusicStep('flashlight', '', 'on'),
+    ]);
+  });
+
+  test('a setting that did not change says why', () {
+    expect(settingProblem('do_not_disturb', null), isNull);
+    expect(
+      settingProblem('do_not_disturb', 'not_allowed'),
+      "I can't change Do Not Disturb yet. Allow Kevin on the page I opened, "
+      'then ask me again.',
+    );
+    expect(
+      settingProblem('flashlight', 'missing'),
+      'This device has no flashlight.',
+    );
+  });
+
   test('what a locked phone may answer', () {
     expect(safeOnLockScreen(const []), isTrue);
     expect(safeOnLockScreen(const ['home']), isFalse);

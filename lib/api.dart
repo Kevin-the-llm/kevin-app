@@ -28,7 +28,16 @@ const _userAgent =
 const _noParent = '00000000-0000-0000-0000-000000000000';
 
 /// The tools whose output may start music, maps or the clock.
-const deviceServers = {'music', 'maps', 'clock'};
+const deviceServers = {'music', 'maps', 'clock', 'phone'};
+
+/// The errand server's tools for the clock app.
+const _clockTools = {
+  'set_timer',
+  'set_alarm',
+  'cancel_alarm',
+  'change_alarm',
+  'cancel_timer',
+};
 
 class ApiError implements Exception {
   ApiError(this.status, this.message, {this.hasReason = true});
@@ -84,16 +93,17 @@ class QuickAnswer {
   /// The tools a chat model answer would have used for the same ask.
   List<String> get tools {
     if (house) return const ['home'];
-    if (kind == 'clock') return const ['clock'];
+    if (kind == 'clock' || kind == 'phone') return [kind];
     return const [];
   }
 
   /// The weather card, or null when this answer has none.
   WeatherCard? get weather => kind == 'weather' ? weatherCard(form) : null;
 
-  /// What the clock app on this phone should do: one step, or none.
+  /// What the clock app or a setting of this phone should do: one step, or
+  /// none.
   List<MusicStep> get steps {
-    if (kind != 'clock') return const [];
+    if (kind != 'clock' && kind != 'phone') return const [];
     final step = musicStep(form);
     if (step == null) return const [];
     return [step];
@@ -183,8 +193,10 @@ class Message {
             ? 'music'
             : tool == 'navigate'
             ? 'maps'
-            : tool == 'set_timer' || tool == 'set_alarm'
+            : _clockTools.contains(tool)
             ? 'clock'
+            : tool == 'control_phone'
+            ? 'phone'
             : tool == 'find_app'
             ? 'apps'
             : tool == weatherTool
@@ -1062,7 +1074,8 @@ class Api {
         'POST',
         '/api/quick',
         // "clock": this app runs a timer or an alarm from the answer.
-        body: {'text': text, 'clock': true},
+        // "phone": it also cancels those, and changes settings of the phone.
+        body: {'text': text, 'clock': true, 'phone': true},
       ).timeout(quickPatience);
       return _quickAnswer(json);
     } catch (_) {
@@ -1079,8 +1092,9 @@ class Api {
     if (said.isEmpty) return null;
     final kind = '${json['kind'] ?? ''}';
     final form = json['form'] is String ? json['form'] as String : '';
-    // A clock answer without a step it can run would only say "done".
-    if (kind == 'clock' && musicStep(form) == null) return null;
+    // An answer for the phone without a step it can run would only say "done".
+    final needsStep = kind == 'clock' || kind == 'phone';
+    if (needsStep && musicStep(form) == null) return null;
     return QuickAnswer(said, kind, form: form);
   }
 
@@ -1092,7 +1106,7 @@ class Api {
       final json = await _errand(
         'POST',
         '/api/quick/locked',
-        body: {'text': text, 'clock': true},
+        body: {'text': text, 'clock': true, 'phone': true},
       ).timeout(quickPatience);
       return _quickAnswer(json);
     } on ApiError catch (error) {
