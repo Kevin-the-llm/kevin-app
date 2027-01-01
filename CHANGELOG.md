@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.24.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.23.0...v0.24.0) (2027-01-01)
+
+
+### Features
+
+* interrupt Kevin by talking while he speaks ([#93](https://github.com/Kevin-the-llm/kevin-app/issues/93)) ([2f4046a](https://github.com/Kevin-the-llm/kevin-app/commit/2f4046a610df6f1cb604397ea4cc4030b0bb6f17))
+* see your plans, tasks and reminders for the day in one place ([#92](https://github.com/Kevin-the-llm/kevin-app/issues/92)) ([6f6992c](https://github.com/Kevin-the-llm/kevin-app/commit/6f6992ce5b6ea03a00c4e4a75099dc6ee71ee660))
+* send Kevin PDFs, documents and links, also from the Share menu ([#94](https://github.com/Kevin-the-llm/kevin-app/issues/94)) ([edaaaa1](https://github.com/Kevin-the-llm/kevin-app/commit/edaaaa13310d05e1c046459eedeb6cefc97c111e))
+
 ## [0.23.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.22.0...v0.23.0) (2027-01-01)
 
 
