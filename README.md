@@ -114,7 +114,7 @@ Plain asks like these change something on the phone itself:
   the brightness, Android shows a page where you allow it. From Android 15 on,
   Kevin can only turn off Do Not Disturb when he turned it on.
 
-This needs kevin-server 0.3.52, or offline Kevin.
+This needs kevin-server 0.3.54, or offline Kevin.
 
 ### On a locked phone
 
