@@ -892,6 +892,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     _parent = last.id;
     _music = last.music;
     _tools = last.tools;
+    unawaited(tellKevinTasks(last.tools));
     _apps = last.apps;
     _weather = last.weather;
     _place = last.place;

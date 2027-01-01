@@ -23,7 +23,8 @@ It works with the LibreChat chat server.
   changes", "remind me tomorrow at 5"). Each errand has an Undo button.
 - **Activity.** Everything the errand server did for you, newest first.
 - **Reminders.** "Remind me at 5" rings at 5: the app sets an alarm on the
-  phone, so it rings with no network too. See below.
+  phone, so it rings with no network too. With Kevin Tasks, that app rings.
+  See below.
 - **Nudges.** Short reminders a few times a day, with muted words and your
   own quiet hours.
 - **Memory.** What Kevin remembers from what you write to him, with a switch on
@@ -131,6 +132,11 @@ reminder you cancel elsewhere stops the same way.
 From Android 14 you have to let Kevin set alarms: tap Allow under "Nudges and
 reminders" on Kevin's settings page. Without it, Android can hold a reminder
 back for a few minutes or more.
+
+When the server has Kevin Tasks, "remind me at 5" makes a task with a time there,
+and Kevin Tasks rings for it in place of this app. Kevin then tells Kevin Tasks on
+this phone at once, so that a reminder for in five minutes is on time too. What
+Kevin reminds you of on his own, for your plans, still comes from this app.
 
 This needs kevin-server 0.3.17. With an older server a reminder comes as a
 nudge, up to 15 minutes late, and only for the server's owners.

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kevin/api.dart';
 import 'package:kevin/kevin_avatar.dart';
@@ -19,6 +20,24 @@ List<String> ids(List<Reminder> reminders) => [
 ];
 
 void main() {
+  testWidgets('Kevin Tasks hears only of answers that used the errand tools', (
+    tester,
+  ) async {
+    const phone = MethodChannel('io.github.kevin_the_llm.kevin/music');
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(phone, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(phone, null));
+
+    await tellKevinTasks(const ['wikipedia', 'weather']);
+    expect(calls, isEmpty);
+    await tellKevinTasks(const ['errands']);
+    expect(calls, ['tellKevinTasks']);
+  });
+
   setUp(() => KevinAvatar.live = false);
 
   group('the plan', () {
