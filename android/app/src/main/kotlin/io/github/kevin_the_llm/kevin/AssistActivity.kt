@@ -20,6 +20,16 @@ class AssistActivity : KevinActivity() {
         // "Hey Kevin" also works while the screen is off.
         if (intent.getBooleanExtra(WAKE_SCREEN, false)) setTurnScreenOn(true)
         super.onCreate(savedInstanceState)
+        openPanel = this
+    }
+
+    override fun onDestroy() {
+        // An old panel can end after a new one opened with its own picture.
+        if (openPanel === this) {
+            openPanel = null
+            ScreenPicture.forget()
+        }
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
@@ -82,5 +92,9 @@ class AssistActivity : KevinActivity() {
         const val HAS_SCREEN = "has_screen"
 
         private const val TALK = "panel"
+
+        private var openPanel: AssistActivity? = null
+
+        fun isOpen(): Boolean = openPanel?.isFinishing == false
     }
 }

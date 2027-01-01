@@ -143,7 +143,8 @@ private class KevinSession(context: Context) : VoiceInteractionSession(context) 
         super.onShow(args, showFlags)
         main.removeCallbacks(giveUp)
         val isPictureComing = (showFlags and SHOW_WITH_SCREENSHOT) != 0
-        if (!isPictureComing || KevinVoiceService.isLocked(context)) {
+        // An open panel keeps the picture it has: a new one would show the panel.
+        if (!isPictureComing || AssistActivity.isOpen() || KevinVoiceService.isLocked(context)) {
             KevinVoiceService.openPanel(context, wakeScreen = false)
             hide()
             return

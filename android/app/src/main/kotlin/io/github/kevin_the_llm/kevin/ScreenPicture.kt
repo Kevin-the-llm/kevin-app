@@ -18,6 +18,13 @@ object ScreenPicture {
         isOnItsWay = true
     }
 
+    /* The panel closed, so nobody needs the picture any more. */
+    fun forget() {
+        answer(null)
+        picture = null
+        isOnItsWay = false
+    }
+
     /* Null when Android made no picture: the person or the app said no. */
     fun arrived(newPicture: Bitmap?) {
         if (!isOnItsWay) return
