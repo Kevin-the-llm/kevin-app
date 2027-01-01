@@ -14,6 +14,7 @@ import 'package:kevin/live_eye.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/music.dart';
 import 'package:kevin/photo.dart';
+import 'package:kevin/screen_look.dart';
 import 'package:kevin/settings.dart';
 import 'package:kevin/voice.dart';
 
@@ -1737,5 +1738,156 @@ void main() {
       expect(find.text('Show Kevin'), findsNothing);
       expect(eye.starts, 0);
     });
+  });
+
+  group('the screen under the panel', () {
+    late FakeApi api;
+    late FakeVoice phone;
+    Photo? screen;
+
+    setUp(() {
+      KevinAvatar.live = false;
+      api = FakeApi();
+      phone = FakeVoice();
+      screen = Photo(Uint8List.fromList([7]), 922, 2048);
+      VoiceScreen.device = () => phone;
+      VoiceScreen.screen = () async => screen;
+      VoiceScreen.askEvery = const Duration(milliseconds: 10);
+      phoneLocked = () async => false;
+    });
+    tearDown(() {
+      VoiceScreen.device = PhoneVoice.new;
+      VoiceScreen.screen = takeScreen;
+      VoiceScreen.askEvery = const Duration(milliseconds: 700);
+    });
+
+    Future<void> open(WidgetTester t, {bool panel = true}) async {
+      t.view.physicalSize = const Size(400, 860);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: KevinApp.theme(Brightness.light),
+          home: VoiceScreen(
+            api: api,
+            panel: panel,
+            onSignedOut: () {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> say(WidgetTester t) async {
+      phone.speak();
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    testWidgets('stays on the phone when nobody asks about it', (t) async {
+      api.heardQueue.add('What is for dinner?');
+      await open(t);
+      expect(find.text('Ask about screen'), findsOneWidget);
+      await say(t);
+      expect(api.spokenSent, ['What is for dinner?']);
+      expect(api.photos, isEmpty);
+    });
+
+    testWidgets('goes along when the words ask about it', (t) async {
+      api.heardQueue.add("What's on my screen?");
+      await open(t);
+      await say(t);
+      expect([for (final p in api.photos) p.bytes.single], [7]);
+      expect(api.sentFiles.single?.single['file_id'], 'f1');
+    });
+
+    testWidgets('goes with one question after a tap on its button', (t) async {
+      api.heardQueue.addAll(['How much is it?', 'Thank you very much']);
+      await open(t);
+      await t.tap(find.text('Ask about screen'));
+      await t.pump();
+      expect(find.text('Screen added'), findsOneWidget);
+      // The tap does not stop the listening.
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+      await say(t);
+      expect(api.photos, hasLength(1));
+      expect(find.text('Ask about screen'), findsOneWidget);
+      await t.tap(find.byTooltip('Talk to Kevin'));
+      await t.pump();
+      await say(t);
+      expect(api.spokenSent, hasLength(2));
+      expect(api.photos, hasLength(1));
+    });
+
+    testWidgets('a second tap takes it off again', (t) async {
+      api.heardQueue.add('What is for dinner?');
+      await open(t);
+      await t.tap(find.text('Ask about screen'));
+      await t.pump();
+      await t.tap(find.text('Screen added'));
+      await t.pump();
+      await say(t);
+      expect(api.photos, isEmpty);
+    });
+
+    testWidgets('goes with typed words too', (t) async {
+      await open(t);
+      await t.tap(find.byType(TextField));
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'Summarize this page');
+      await t.tap(find.byTooltip('Send'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(api.photos, hasLength(1));
+    });
+
+    testWidgets('without a picture there is no button, and Kevin says that he '
+        'could not see', (t) async {
+      screen = null;
+      api.heardQueue.add("What's on my screen?");
+      await open(t);
+      expect(find.text('Ask about screen'), findsNothing);
+      await say(t);
+      expect(api.spokenSent, ["What's on my screen?"]);
+      expect(api.photos, isEmpty);
+      expect(find.text('I could not see this time.'), findsOneWidget);
+    });
+
+    testWidgets('the full talk does not take it', (t) async {
+      api.heardQueue.add("What's on my screen?");
+      await open(t, panel: false);
+      expect(find.text('Ask about screen'), findsNothing);
+      await say(t);
+      expect(api.photos, isEmpty);
+    });
+  });
+
+  test('only words about the screen send it', () {
+    const about = [
+      "What's on my screen?",
+      'What’s on my screen',
+      'What does it say on this screen?',
+      'Can you see my screen?',
+      'Explain this screen',
+      'Summarize this article',
+      'Is this website safe?',
+    ];
+    const notAbout = [
+      'Make my screen brighter',
+      'Put the weather on the screen',
+      'Show the calendar on the screen in the kitchen',
+      'How long is my screen time today?',
+      'Turn off the living room screen',
+      'What is for dinner?',
+    ];
+    for (final words in about) {
+      expect(asksAboutScreen(words), isTrue, reason: words);
+    }
+    for (final words in notAbout) {
+      expect(asksAboutScreen(words), isFalse, reason: words);
+    }
   });
 }

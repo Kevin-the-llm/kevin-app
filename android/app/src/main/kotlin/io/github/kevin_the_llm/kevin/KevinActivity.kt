@@ -612,6 +612,20 @@ open class KevinActivity : FlutterActivity() {
             val m = Matrix().apply { postScale(scale, scale); postRotate(turn) }
             Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
         }
+        return asPhoto(bitmap)
+    }
+
+    /* [picture] with at most [maxSide] pixels on its long side. */
+    protected fun shrink(picture: Bitmap, maxSide: Int): Bitmap {
+        val longSide = maxOf(picture.width, picture.height)
+        if (longSide <= maxSide) return picture
+        val scale = maxSide.toFloat() / longSide
+        val smaller = Matrix().apply { postScale(scale, scale) }
+        return Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, smaller, true)
+    }
+
+    /* [bitmap] as a JPEG, in the form that lib/photo.dart reads. */
+    protected fun asPhoto(bitmap: Bitmap): Map<String, Any> {
         val bytes = ByteArrayOutputStream().use {
             bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)
             it.toByteArray()

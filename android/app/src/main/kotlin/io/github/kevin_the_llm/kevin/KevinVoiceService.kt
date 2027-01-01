@@ -1,12 +1,15 @@
 package io.github.kevin_the_llm.kevin
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.service.voice.VoiceInteractionService
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
@@ -34,9 +37,6 @@ class KevinVoiceService : VoiceInteractionService() {
 
     override fun onReady() {
         super.onReady()
-        // Kevin does not read the screen, so Android need not collect it.
-        setDisabledShowContext(
-            VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
         isPlugged = WakeWord.isPlugged(
             registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
         val filter = IntentFilter(Intent.ACTION_POWER_CONNECTED)
@@ -91,7 +91,13 @@ class KevinVoiceService : VoiceInteractionService() {
     private fun heardWakeWord() {
         // The listener may have been stopped just after it heard the words.
         if (listener == null) return
-        openPanel(this, wakeScreen = true)
+        val isScreenOn = getSystemService(PowerManager::class.java).isInteractive
+        if (!isScreenOn || isLocked(this)) {
+            openPanel(this, wakeScreen = true)
+            return
+        }
+        // Through the session, so that Kevin also gets a picture of the screen.
+        showSession(Bundle(), WITH_SCREEN)
     }
 
     /* The power button on a locked phone. */
@@ -100,9 +106,19 @@ class KevinVoiceService : VoiceInteractionService() {
     companion object {
         private const val TAG = "KevinVoiceService"
 
-        fun openPanel(context: Context, wakeScreen: Boolean) {
+        /* Android gives the picture only together with the words on the
+         * screen (AssistDataRequester). Kevin does not read those words. */
+        private const val WITH_SCREEN =
+            VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT
+
+        fun isLocked(context: Context): Boolean =
+            context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+
+        /* [hasScreen]: a picture of the screen is on its way (ScreenPicture). */
+        fun openPanel(context: Context, wakeScreen: Boolean, hasScreen: Boolean = false) {
             context.startActivity(Intent(context, AssistActivity::class.java)
                 .putExtra(AssistActivity.WAKE_SCREEN, wakeScreen)
+                .putExtra(AssistActivity.HAS_SCREEN, hasScreen)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
@@ -115,6 +131,9 @@ class KevinSessionService : VoiceInteractionSessionService() {
 }
 
 private class KevinSession(context: Context) : VoiceInteractionSession(context) {
+    private val main = Handler(Looper.getMainLooper())
+    private val giveUp = Runnable { finishWith(null) }
+
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
         super.onPrepareShow(args, showFlags)
         setUiEnabled(false)
@@ -122,8 +141,33 @@ private class KevinSession(context: Context) : VoiceInteractionSession(context) 
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        KevinVoiceService.openPanel(context, wakeScreen = false)
+        main.removeCallbacks(giveUp)
+        val isPictureComing = (showFlags and SHOW_WITH_SCREENSHOT) != 0
+        // An open panel keeps the picture it has: a new one would show the panel.
+        if (!isPictureComing || AssistActivity.isOpen() || KevinVoiceService.isLocked(context)) {
+            KevinVoiceService.openPanel(context, wakeScreen = false)
+            hide()
+            return
+        }
+        ScreenPicture.expect()
+        KevinVoiceService.openPanel(context, wakeScreen = false, hasScreen = true)
+        // Android drops the picture when the session hides before it comes.
+        main.postDelayed(giveUp, MOST_WAIT_MS)
+    }
+
+    override fun onHandleScreenshot(screenshot: Bitmap?) {
+        super.onHandleScreenshot(screenshot)
+        finishWith(screenshot)
+    }
+
+    private fun finishWith(screenshot: Bitmap?) {
+        main.removeCallbacks(giveUp)
+        ScreenPicture.arrived(screenshot)
         hide()
+    }
+
+    private companion object {
+        const val MOST_WAIT_MS = 10_000L
     }
 }
 

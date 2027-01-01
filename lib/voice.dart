@@ -12,6 +12,8 @@
 // With the camera on (live_eye.dart, full screen only), each sentence also
 // goes with one frame: what the camera saw when the sentence ended.
 //
+// The panel can send the app under it instead (screen_look.dart).
+//
 // The sound never leaves the house: the hearing and the voice are both
 // programs on the home server. The talk is also saved as a normal chat, so
 // the words can be read later.
@@ -37,6 +39,7 @@ import 'look.dart';
 import 'photo.dart';
 import 'proposal_card.dart';
 import 'reminders.dart';
+import 'screen_look.dart';
 import 'settings.dart';
 import 'store.dart';
 import 'wake_word.dart';
@@ -427,6 +430,9 @@ class VoiceScreen extends StatefulWidget {
   /// Makes the live camera. A test puts a fake one here.
   static LiveEye Function() eye = PhoneEye.new;
 
+  /// Takes the picture of the app under the panel. A test puts a fake here.
+  static Future<Photo?> Function() screen = takeScreen;
+
   /// How often the app asks if Kevin's answer is ready.
   static Duration askEvery = const Duration(milliseconds: 700);
 
@@ -495,6 +501,12 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   LiveEye? _eye;
   bool _eyeOn = false, _eyeBusy = false;
 
+  /// The app under the panel. It goes with the next question when
+  /// [_screenGoes], or when the words ask about the screen.
+  Photo? _screen;
+  bool _screenGoes = false;
+  late final Future<Photo?> _screenComes = VoiceScreen.screen();
+
   Api get api => widget.api!;
   final _input = TextEditingController();
   final _focus = FocusNode();
@@ -526,6 +538,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     _focus.addListener(_boxChanged);
     unawaited(WakeWord.talkStarted());
     Store.quietWhenTyped().then((quiet) => _quietWhenTyped = quiet);
+    if (widget.panel && widget.api != null) {
+      _screenComes.then((screen) => _show(() => _screen = screen));
+    }
     _start();
   }
 
@@ -601,6 +616,13 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   Future<void> _eyeOff() async {
     _show(() => _eyeOn = false);
     await _eye?.stop().catchError((_) {});
+  }
+
+  /// The screen for a question that needs it, else null.
+  Future<Photo?>? _screenFor(String words) {
+    if (!widget.panel) return null;
+    if (!_screenGoes && !asksAboutScreen(words)) return null;
+    return _screenComes;
   }
 
   /// Puts the frame on the server. -> what [Api.send] needs, or null when
@@ -819,9 +841,10 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   }
 
   /// Kevin answers [words], says the answer, and does what it asks for.
-  /// [look]: the camera frame that goes with the words. [silent]: the answer
-  /// is only shown. [askedAloud]: the microphone was in use for the question,
-  /// so it may also be on during the answer.
+  /// [look]: the camera frame that goes with the words. Without one, the panel
+  /// sends the screen when they need it. [silent]: the answer is only shown.
+  /// [askedAloud]: the microphone was in use for the question, so it may also
+  /// be on during the answer.
   Future<void> _reply(
     String words,
     int turn, {
@@ -840,7 +863,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       });
       if (saysGoodbye(words)) return await _bye(turn, silent: silent);
       _show(() => state = VoiceState.thinking);
-      final answer = await _answerFor(words, turn, look, silent: silent);
+      final seen = look ?? _screenFor(words);
+      final answer = await _answerFor(words, turn, seen, silent: silent);
       if (turn != _turn || answer == null) return;
       // Asked on an open phone that locked since: an answer that used a
       // tool can hold private things, so it waits for the unlock.
@@ -1078,6 +1102,8 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       files: files,
     );
     _reachedServer = true;
+    // The chat has the screen now, so the next question goes without it.
+    if (files != null) _show(() => _screenGoes = false);
     if (_chat != id) widget.onChat?.call(id);
     _chat = id;
     final all = await _waitForReply(id, turn);
@@ -1251,6 +1277,18 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       ),
   ];
 
+  /// The button that sends the screen with the next question. A second tap
+  /// takes it off again.
+  Widget _screenButton() => Semantics(
+    button: true,
+    child: GestureDetector(
+      onTap: () => _show(() => _screenGoes = !_screenGoes),
+      child: _screenGoes
+          ? const Tag('Screen added', icon: Icons.check, kind: TagKind.green)
+          : const Tag('Ask about screen', icon: Icons.screenshot_outlined),
+    ),
+  );
+
   /// A silent answer in the panel: it can be long, so it scrolls together
   /// with its cards. It gets at most half of the screen, and less when the
   /// keyboard needs the room.
@@ -1405,12 +1443,19 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
               ),
             ),
           const SizedBox(height: 10),
-          GestureDetector(
-            onTap: () async {
-              await openKevin();
-              _close();
-            },
-            child: const Tag('Open Kevin', icon: Icons.open_in_new),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              GestureDetector(
+                onTap: () async {
+                  await openKevin();
+                  _close();
+                },
+                child: const Tag('Open Kevin', icon: Icons.open_in_new),
+              ),
+              if (_screen != null) _screenButton(),
+            ],
           ),
           const SizedBox(height: 12),
           Container(
