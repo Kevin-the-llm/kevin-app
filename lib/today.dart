@@ -1,5 +1,6 @@
 // The home screen, "Kevin's place". Kevin stands on a hill and says hello.
-// Under him are the things that wait for this person:
+// Under him is the card of the day (brief_card.dart), then the things that
+// wait for this person:
 //
 //   questions   "May I read example.com for you?" with Yes and No.
 //               They are asked here and never in the chat, so Kevin cannot
@@ -17,6 +18,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'brief.dart';
+import 'brief_card.dart';
 import 'errands.dart';
 import 'found_task.dart';
 import 'kevin_avatar.dart';
@@ -36,6 +39,7 @@ class TodayScreen extends StatefulWidget {
     required this.onSignedOut,
     required this.onAsk,
     required this.onOpenErrands,
+    this.onOpenBrief,
     this.onOpenChats,
     this.onOpenSettings,
     this.onTalk,
@@ -47,7 +51,10 @@ class TodayScreen extends StatefulWidget {
 
   /// Each one opens another screen. The home screen loads again after.
   final FutureOr<void> Function() onAsk, onOpenErrands;
-  final FutureOr<void> Function()? onOpenChats, onOpenSettings, onTalk;
+  final FutureOr<void> Function()? onOpenChats,
+      onOpenSettings,
+      onTalk,
+      onOpenBrief;
   @override
   State<TodayScreen> createState() => _TodayState();
 }
@@ -78,6 +85,9 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   int _loads = 0;
   KevinMove move = KevinMove.wave;
   Weather? weather;
+
+  /// Null until it loaded.
+  Brief? brief;
   Timer? _weatherTimer;
 
   /// Counts the touches. Kevin stops his show when a finger comes down.
@@ -116,12 +126,23 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Every account can have it.
+  Future<void> _loadBrief() async {
+    try {
+      final newBrief = await getBrief(widget.api, DateTime.now());
+      if (mounted) setState(() => brief = newBrief);
+    } on SignedOut {
+      if (mounted) widget.onSignedOut();
+    }
+  }
+
   /// The phone slept, maybe over midnight, and timers do not run in sleep:
   /// ask again when the app comes back.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.visible) {
       unawaited(_loadWeather());
+      unawaited(_loadBrief());
       // One may be answered by now, in its notification.
       unawaited(_loadWaiting());
       unawaited(_loadFoundTasks());
@@ -138,6 +159,7 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
   Future<void> load() async {
     _loads++;
     unawaited(_loadWeather());
+    unawaited(_loadBrief());
     unawaited(_loadWaiting());
     unawaited(_loadFoundTasks());
     unawaited(_loadProposals());
@@ -443,6 +465,11 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (brief case final brief? when brief.hasAnyPart)
+                          BriefCard(
+                            brief,
+                            onTap: () => _go(widget.onOpenBrief),
+                          ),
                         for (final q in questions)
                           SoftCard(
                             onPeach: true,

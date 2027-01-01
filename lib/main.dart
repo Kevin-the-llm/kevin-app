@@ -20,6 +20,7 @@ import 'package:kevin_shared_login/kevin_shared_login.dart';
 import 'act_at_once.dart';
 import 'api.dart';
 import 'app_card_view.dart';
+import 'brief_screen.dart';
 import 'day_answer.dart';
 import 'day_ask.dart';
 import 'day_copy.dart';
@@ -680,6 +681,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onAsk: ask,
       onOpenChats: () => open(ChatsScreen(api: api, onSignedOut: out)),
       onOpenErrands: () => watch(false),
+      onOpenBrief: () => open(BriefScreen(api: api, onSignedOut: out)),
       onOpenSettings: () => open(
         SettingsScreen(
           api: api,

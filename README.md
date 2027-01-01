@@ -19,6 +19,9 @@ It works with the LibreChat chat server.
 - **Places.** Ask about an address or a business, and a card shows it on a
   small map with its hours and phone number. Tap "Travel time" once and allow
   location, and the card shows the way from your phone. See below.
+- **Your day.** A card on the home screen with what comes next. Tap it for the
+  weather, today's plans, tasks and reminders, and what comes tomorrow. Plans need
+  Kevin Calendar and tasks need Kevin Tasks.
 - **Errands.** What Kevin watches for you ("tell me when this page
   changes", "remind me tomorrow at 5"). Each errand has an Undo button.
 - **Activity.** Everything the errand server did for you, newest first.

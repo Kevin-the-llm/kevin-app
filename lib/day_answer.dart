@@ -62,7 +62,7 @@ String _eventsPart(
     }
     final dayLines = [
       for (final event in events)
-        if (_isOn(event, day)) '- ${_eventLine(context, event, day)}',
+        if (isEventOn(event, day)) '- ${_eventLine(context, event, day)}',
     ];
     if (dayLines.isEmpty) continue;
     lines.add('**${_dayName(context, day)}**\n\n${dayLines.join('\n')}');
@@ -83,7 +83,8 @@ String _eventsPart(
   return 'No events: $days.';
 }
 
-bool _isOn(DayEvent event, DateTime day) {
+/// True when any part of [event] is on [day].
+bool isEventOn(DayEvent event, DateTime day) {
   final nextDay = DateTime(day.year, day.month, day.day + 1);
   if (!event.start.isBefore(nextDay)) return false;
   // An event without a length still happens on its day.
@@ -93,10 +94,11 @@ bool _isOn(DayEvent event, DateTime day) {
 /// "9:00 AM to 10:00 AM: Team sync (Room 4)".
 String _eventLine(BuildContext context, DayEvent event, DateTime day) {
   final place = event.location.isEmpty ? '' : ' (${_plain(event.location)})';
-  return '${_eventTime(context, event, day)}: ${_plain(event.title)}$place';
+  return '${eventTime(context, event, day)}: ${_plain(event.title)}$place';
 }
 
-String _eventTime(BuildContext context, DayEvent event, DateTime day) {
+/// "9:00 AM to 10:00 AM", or the part of it that is on [day].
+String eventTime(BuildContext context, DayEvent event, DateTime day) {
   final nextDay = DateTime(day.year, day.month, day.day + 1);
   final startsBefore = event.start.isBefore(day);
   final endsAfter = event.end.isAfter(nextDay);
@@ -121,7 +123,7 @@ String _tasksPart(
   if (wanted.isEmpty) {
     return ask.firstDay == null ? 'No open tasks.' : 'No tasks for then.';
   }
-  wanted.sort((a, b) => _taskOrder(a).compareTo(_taskOrder(b)));
+  wanted.sort((a, b) => taskOrder(a).compareTo(taskOrder(b)));
   final lines = [
     for (final task in wanted.take(_mostTasks))
       '- ${_plain(task.title)}${_taskTime(context, task)}',
@@ -149,7 +151,7 @@ bool _isTaskWanted(DayTask task, DayAsk ask, DateTime today) {
 
 /// By day and time. Those without a time come after the others of their day,
 /// and those without a day come last.
-String _taskOrder(DayTask task) =>
+String taskOrder(DayTask task) =>
     '${task.day ?? '9999-99-99'} ${task.time ?? '99:99'}';
 
 /// " (Mon, Jan 4, 6:00 PM)", or nothing for a task without a day.
