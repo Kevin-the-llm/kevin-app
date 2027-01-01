@@ -65,6 +65,8 @@ class FakeVoice implements VoiceDevice {
   /// Kevin's own voice in the microphone, while the Ear learns how loud it is.
   void echo() => _sound!.add(sound(1000, 1000));
 
+  void quietRoom() => _sound!.add(sound(1500));
+
   /// A person starts to talk, and has not finished.
   void startTalking() => _sound!.add(sound(400, 8000));
   void stopTalking() => _sound!.add(sound(1100));
@@ -581,6 +583,24 @@ void main() {
       expect(phone.played, hasLength(2));
       // The new answer can be interrupted too.
       expect(phone.listensOverKevin, 2);
+    });
+
+    testWidgets('a slow voice server does not make Kevin stop himself', (
+      t,
+    ) async {
+      api.heardQueue.add('Tell me a story');
+      api.sayWaits = Completer<void>();
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      phone.quietRoom(); // his first sentence is not sound yet
+      await settle(t);
+      api.sayWaits!.complete();
+      await settle(t);
+      expect(phone.played, hasLength(1));
+      phone.echo();
+      await settle(t);
+      expect(phone.cuts, 0);
     });
 
     testWidgets('"stop" over Kevin makes him quiet, and the talk goes on', (

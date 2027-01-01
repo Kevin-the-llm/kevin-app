@@ -488,7 +488,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// him, until the screen opens again.
   bool _hearsHimself = false;
 
-  /// The sentence that Kevin says now.
+  /// The sentence that Kevin says now. Empty until his voice starts.
   String _sentence = '';
 
   /// The live camera, while it is on. Only in the full screen.
@@ -680,6 +680,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
 
   void _hearOverKevin(Uint8List part, int turn) {
     if (turn != _turn) return;
+    // The Ear learns first how loud Kevin is, so it must not hear the quiet
+    // before his voice.
+    if (_sentence.isEmpty) return;
     final sentence = _ear.hear(part);
     if (_ear.talking && _interruption == null) {
       // Kevin stops at once. What was said is looked at after that.
@@ -1102,6 +1105,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     required bool canInterrupt,
   }) async {
     _interruption = null;
+    _sentence = '';
     final parts = sentences(answer);
     if (parts.isEmpty) return;
     Future<Uint8List>? next = api.say(parts[0]);
