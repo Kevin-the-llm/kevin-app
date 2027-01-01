@@ -16,6 +16,8 @@ It works with the LibreChat chat server.
   or share it.
 - **Talk.** A spoken conversation, with an optional live camera: Kevin sees
   what you show him.
+  Talk over him, or tap him, and he stops. For that the microphone stays on
+  during the answer to a spoken question.
 - **Places.** Ask about an address or a business, and a card shows it on a
   small map with its hours and phone number. Tap "Travel time" once and allow
   location, and the card shows the way from your phone. See below.
