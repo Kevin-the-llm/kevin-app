@@ -47,6 +47,9 @@ List<Uint8List> feed(Ear ear, Uint8List all, [int size = 1024]) => [
 class FakeVoice implements VoiceDevice {
   bool mic = true, hold = false, disposed = false, noSound = false;
   int listens = 0, cuts = 0, stops = 0, asks = 0;
+
+  /// How often the microphone turned on to hear a person over Kevin.
+  int listensOverKevin = 0;
   final played = <String>[];
   StreamController<Uint8List>? _sound;
   Completer<void>? _playing;
@@ -59,6 +62,13 @@ class FakeVoice implements VoiceDevice {
     _sound!.add(sound(after));
   }
 
+  /// Kevin's own voice in the microphone, while the Ear learns how loud it is.
+  void echo() => _sound!.add(sound(1000, 1000));
+
+  /// A person starts to talk, and has not finished.
+  void startTalking() => _sound!.add(sound(400, 8000));
+  void stopTalking() => _sound!.add(sound(1100));
+
   @override
   Future<bool> allowed() async {
     asks++;
@@ -66,8 +76,12 @@ class FakeVoice implements VoiceDevice {
   }
 
   @override
-  Future<Stream<Uint8List>> listen() async {
-    listens++;
+  Future<Stream<Uint8List>> listen({bool whileKevinTalks = false}) async {
+    if (whileKevinTalks) {
+      listensOverKevin++;
+    } else {
+      listens++;
+    }
     return (_sound = StreamController<Uint8List>()).stream;
   }
 
@@ -227,6 +241,50 @@ void main() {
       final one = [sound(400), sound(700, 8000), sound(1100)];
       expect(feed(Ear(), join([...one, ...one])), hasLength(2));
     });
+  });
+
+  group('the ear, while Kevin talks', () {
+    Ear overKevin() => Ear.whileKevinTalks(roomLoudness: 100);
+
+    test('his own voice from the loudspeaker is not a person', () {
+      final ear = overKevin();
+      feed(ear, join([sound(1000, 2000), sound(800), sound(3000, 3000)]));
+      expect(ear.talking, isFalse);
+    });
+
+    test('a person who is clearly louder is heard, to the end', () {
+      final ear = overKevin();
+      feed(ear, join([sound(1500, 2000), sound(300, 8000)]));
+      expect(ear.talking, isTrue);
+      // Kevin is silent now, so softer words belong to the sentence too.
+      feed(ear, sound(600, 1500));
+      expect(ear.talking, isTrue);
+      expect(feed(ear, sound(1100)), hasLength(1));
+      expect(ear.lastTalkMs, greaterThan(800));
+    });
+
+    test('a short loud sound does not stop him', () {
+      final ear = overKevin();
+      feed(ear, join([sound(1500, 1000), sound(160, 9000), sound(500)]));
+      expect(ear.talking, isFalse);
+    });
+  });
+
+  test('"stop" over Kevin only makes him quiet', () {
+    for (final yes in ['Stop.', 'Stop, Kevin!', 'Be quiet', 'Wait...']) {
+      expect(saysBeQuiet(yes), isTrue, reason: yes);
+    }
+    for (final no in ['Stop the timer', 'Goodbye', 'Wait, what time?']) {
+      expect(saysBeQuiet(no), isFalse, reason: no);
+    }
+  });
+
+  test("Kevin's own words are known by their order", () {
+    const sentence = 'It is sunny on Friday, about 51 degrees.';
+    expect(isKevinsOwnVoice('sunny on Friday', sentence), isTrue);
+    expect(isKevinsOwnVoice('About 51', sentence), isTrue);
+    expect(isKevinsOwnVoice('Is it sunny on Friday?', sentence), isFalse);
+    expect(isKevinsOwnVoice('And Saturday?', sentence), isFalse);
   });
 
   test('an answer is said in parts, and a short part goes with the next', () {
@@ -484,12 +542,115 @@ void main() {
       expect(phone.listens, 2);
     });
 
-    testWidgets('while Kevin talks the microphone is off', (t) async {
+    Future<void> settle(WidgetTester t) async {
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    /// Kevin answers a first question, and is in the middle of his answer.
+    Future<void> openWhileKevinTalks(WidgetTester t) async {
       api.heardQueue.add('Tell me a story');
       phone.hold = true;
       await open(t);
       await say(t);
+      phone.echo();
+      await settle(t);
+      expect(phone.played, ['Reply to: Tell me a story']);
+      expect(phone.cuts, 0);
+    }
+
+    /// Words, or a noise, over Kevin. He must be silent before they end.
+    Future<void> talkOverKevin(WidgetTester t) async {
+      phone.startTalking();
+      await settle(t);
+      expect(phone.cuts, 1);
+      expect(find.text('I hear you...'), findsOneWidget);
+      phone.stopTalking();
+      await settle(t);
+    }
+
+    testWidgets('talking over Kevin stops him, and he answers the new words', (
+      t,
+    ) async {
+      await openWhileKevinTalks(t);
+      api.heardQueue.add('And the weather?');
+      await talkOverKevin(t);
+      expect(api.spokenSent, ['Tell me a story', 'And the weather?']);
+      expect(phone.played.last, 'Reply to: And the weather?');
+      expect(phone.played, hasLength(2));
+      // The new answer can be interrupted too.
+      expect(phone.listensOverKevin, 2);
+    });
+
+    testWidgets('"stop" over Kevin makes him quiet, and the talk goes on', (
+      t,
+    ) async {
+      await openWhileKevinTalks(t);
+      api.heardQueue.add('Stop.');
+      await talkOverKevin(t);
+      expect(api.spokenSent, ['Tell me a story']);
+      expect(phone.played, hasLength(1));
+      expect(phone.listens, 2);
+      expect(find.text('I listen. Talk to me.'), findsOneWidget);
+    });
+
+    testWidgets('after a noise Kevin says his sentence again', (t) async {
+      await openWhileKevinTalks(t);
+      await talkOverKevin(t); // the server finds no words in it
+      expect(api.spokenSent, ['Tell me a story']);
+      expect(phone.played, [
+        'Reply to: Tell me a story',
+        'Reply to: Tell me a story',
+      ]);
       expect(find.text('Kevin talks. Tap him to stop him.'), findsOneWidget);
+      phone.hold = false;
+      await phone.stopPlaying(); // the end of the sound
+      await settle(t);
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('a phone that hears Kevin himself stops listening over him', (
+      t,
+    ) async {
+      await openWhileKevinTalks(t);
+      api.heardQueue.add('tell me a');
+      await talkOverKevin(t);
+      expect(phone.played, hasLength(2));
+      await phone.stopPlaying();
+      await settle(t);
+      // The next answer: only a tap stops him.
+      api.heardQueue.add('What is for dinner?');
+      await say(t);
+      await settle(t);
+      expect(phone.played.last, 'Reply to: What is for dinner?');
+      expect(phone.listensOverKevin, 1);
+    });
+
+    testWidgets('a server that does not answer ends the interrupted answer', (
+      t,
+    ) async {
+      await openWhileKevinTalks(t);
+      api.holdHeard = Completer<void>();
+      phone.startTalking();
+      phone.stopTalking();
+      await settle(t);
+      api.holdHeard!.completeError(StateError('no server'));
+      await settle(t);
+      expect(find.textContaining('could not reach the server'), findsOneWidget);
+      expect(phone.played, hasLength(1));
+      expect(phone.listens, 2);
+    });
+
+    testWidgets('a tap also stops Kevin', (t) async {
+      api.heardQueue.add('Tell me a story');
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      expect(
+        find.text('Kevin talks. Talk or tap him to stop him.'),
+        findsOneWidget,
+      );
       expect(kevin(t).move, KevinMove.talk);
       expect(phone.listens, 1);
       // A tap on Kevin stops him, and the phone listens again.
@@ -1194,6 +1355,28 @@ void main() {
       expect(api.spokenSent, ['What time is it?', 'And the date?']);
     });
 
+    testWidgets('talking over Kevin works in the panel, and the microphone '
+        'is off after the answer', (t) async {
+      phone.hold = true;
+      api.heardQueue.addAll(['What time is it?', 'And the date?']);
+      await open(t);
+      await say(t);
+      phone.echo();
+      phone.startTalking();
+      phone.stopTalking();
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(api.spokenSent, ['What time is it?', 'And the date?']);
+      expect(phone.played.last, 'Reply to: And the date?');
+      final stopsBefore = phone.stops;
+      await phone.stopPlaying(); // the end of the sound
+      await t.pump(const Duration(milliseconds: 50));
+      expect(phone.stops, greaterThan(stopsBefore));
+      expect(phone.listens, 1);
+      expect(find.byTooltip('Talk to Kevin'), findsOneWidget);
+    });
+
     testWidgets('a typed question also leaves the microphone off', (t) async {
       await open(t);
       await t.tap(find.byType(TextField));
@@ -1206,6 +1389,7 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       expect(find.text('Reply to: What time is it?'), findsOneWidget);
       expect(phone.listens, 1);
+      expect(phone.listensOverKevin, 0);
       expect(find.byTooltip('Talk to Kevin'), findsOneWidget);
     });
 

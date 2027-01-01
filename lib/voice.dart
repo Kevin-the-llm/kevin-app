@@ -6,6 +6,9 @@
 //   4. The home server turns the answer into sound, one sentence at a time,
 //      and the phone plays it. Then the phone listens again.
 //
+// While Kevin answers a spoken question the phone listens too, so the person
+// can talk over him: he stops, and answers the new words.
+//
 // With the camera on (live_eye.dart, full screen only), each sentence also
 // goes with one frame: what the camera saw when the sentence ended.
 //
@@ -48,7 +51,8 @@ abstract class VoiceDevice {
   Future<bool> allowed();
 
   /// The sound from the microphone: 16 kHz, 16 bit, one channel, in parts.
-  Future<Stream<Uint8List>> listen();
+  /// [whileKevinTalks]: the phone takes Kevin's own voice out of it.
+  Future<Stream<Uint8List>> listen({bool whileKevinTalks = false});
   Future<void> stopListening();
 
   /// Plays a .wav file. Ends when the sound ends, or when it is stopped.
@@ -86,18 +90,27 @@ class PhoneVoice implements VoiceDevice {
   Future<bool> allowed() => _mic.hasPermission();
 
   @override
-  Future<Stream<Uint8List>> listen() => _mic.startStream(
-    const RecordConfig(
+  Future<Stream<Uint8List>> listen({
+    bool whileKevinTalks = false,
+  }) => _mic.startStream(
+    RecordConfig(
       encoder: AudioEncoder.pcm16bits,
       sampleRate: Ear.rate,
       numChannels: 1,
       noiseSuppress: true,
       autoGain: true,
+      echoCancel: whileKevinTalks,
       // The microphone does not take over the sound of the phone: no phone
       // call mode, and no switch to a Bluetooth headset. With those, Kevin's
       // voice went somewhere the person could not hear it.
       audioInterruption: AudioInterruptionMode.none,
-      androidConfig: AndroidRecordConfig(manageBluetooth: false),
+      androidConfig: AndroidRecordConfig(
+        manageBluetooth: false,
+        // Many phones only remove the echo from this source.
+        audioSource: whileKevinTalks
+            ? AndroidAudioSource.voiceCommunication
+            : AndroidAudioSource.defaultSource,
+      ),
     ),
   );
 
@@ -108,14 +121,17 @@ class PhoneVoice implements VoiceDevice {
 
   @override
   Future<void> play(Uint8List wav) async {
+    final cut = _cut = Completer<void>();
     await _prepare();
     // A file plays on every phone. Sound straight from memory does not.
     final file = File('${Directory.systemTemp.path}/kevin-says.wav');
     await file.writeAsBytes(wav, flush: true);
-    final cut = _cut = Completer<void>();
+    if (cut.isCompleted) return;
     final done = _player.onPlayerComplete.first;
     await _player.play(DeviceFileSource(file.path, mimeType: 'audio/wav'));
     await Future.any([done, cut.future]);
+    // A stop that came while the player was starting did not reach it.
+    if (cut.isCompleted) await _player.stop();
   }
 
   @override
@@ -139,18 +155,31 @@ class PhoneVoice implements VoiceDevice {
 class Ear {
   /// [endMs]: how long a quiet ends a sentence. Reading sentences for a voice
   /// (voices.dart) waits longer, so a pause in the middle does not cut it.
-  Ear({this.endMs = 1000});
+  Ear({this.endMs = 1000}) : _overKevin = false, _learnMs = 300, _startMs = 120;
+
+  /// Hears a person who talks over Kevin. The microphone still gets some of
+  /// Kevin's voice from the loudspeaker, so only sound that is clearly louder
+  /// than that counts. [roomLoudness]: from the Ear that heard the question.
+  Ear.whileKevinTalks({required double roomLoudness})
+    : endMs = 1000,
+      _overKevin = true,
+      _learnMs = 1000,
+      _startMs = 240,
+      _room = roomLoudness;
+
   final int endMs;
+  final bool _overKevin;
+  final int _learnMs, _startMs;
 
   /// How long the last sentence had loud sound in it, in milliseconds.
   int lastTalkMs = 0;
 
   static const rate = 16000;
   static const _frame = rate ~/ 50 * 2; // 20 ms of sound, in bytes
-  static const _startMs = 120, _leastMs = 300;
-  static const _mostMs = 30000, _beforeMs = 300, _learnMs = 300;
+  static const _leastMs = 300, _mostMs = 30000, _beforeMs = 300;
 
   double _room = 150; // how loud the room is with nobody talking
+  double _echo = 0; // how loud Kevin's own voice is in the microphone
   final _left = BytesBuilder(); // sound that is not yet a full frame
   final _before = <Uint8List>[]; // the last moments before a sentence
   final _said = BytesBuilder();
@@ -158,6 +187,8 @@ class Ear {
 
   /// True from the start of a sentence to its end.
   bool talking = false;
+
+  double get roomLoudness => _room;
 
   /// How loud the sound is now, from 0 to 1. For the picture on the screen.
   double level = 0;
@@ -190,12 +221,16 @@ class Ear {
     // loud all the time is not a person who talks.
     if (_heardMs < _learnMs) {
       _heardMs += 20;
-      _room = _heardMs == 20 ? loudness : _room * 0.7 + loudness * 0.3;
+      if (_overKevin) {
+        _echo = math.max(_echo, loudness);
+      } else {
+        _room = _heardMs == 20 ? loudness : _room * 0.7 + loudness * 0.3;
+      }
       return null;
     }
-    final loud = loudness > math.max(_room * 3, 500);
+    final loud = _isLoud(loudness);
     if (!talking) {
-      if (!loud) _room = _room * 0.95 + loudness * 0.05;
+      if (!loud) _learnFrom(loudness);
       _before.add(frame);
       if (_before.length > _beforeMs ~/ 20) _before.removeAt(0);
       _loudMs = loud ? _loudMs + 20 : 0;
@@ -224,6 +259,23 @@ class Ear {
     lastTalkMs = _talkMs;
     // A cough or a door is short. That is not a sentence.
     return _talkMs >= _leastMs ? wavOf(pcm) : null;
+  }
+
+  bool _isLoud(double loudness) {
+    final overRoom = loudness > math.max(_room * 3, 500);
+    // Once the person talks Kevin is silent, so his echo is gone.
+    if (!_overKevin || talking) return overRoom;
+    return overRoom && loudness > _echo * 2;
+  }
+
+  /// Takes in how loud it is while no person talks.
+  void _learnFrom(double loudness) {
+    if (_overKevin) {
+      // Falls slowly, so a short pause of Kevin does not make it forget.
+      _echo = math.max(loudness, _echo * 0.995);
+    } else {
+      _room = _room * 0.95 + loudness * 0.05;
+    }
   }
 }
 
@@ -274,13 +326,36 @@ List<String> sentences(String text) {
   return out;
 }
 
+/// [text] in small letters, with one space between words and no marks.
+String _plainWords(String text) => text
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// True when words said over Kevin only ask him to be quiet. The talk goes
+/// on, where "stop" to a Kevin who listens ends it ([saysGoodbye]).
+bool saysBeQuiet(String heard) => const {
+  'stop',
+  'stop it',
+  'stop kevin',
+  'kevin stop',
+  'okay stop',
+  'ok stop',
+  'stop talking',
+  'be quiet',
+  'quiet',
+  'wait',
+  'enough',
+}.contains(_plainWords(heard));
+
+/// True when the phone heard Kevin himself: the words in [heard] are in the
+/// [sentence] he was saying, in the same order.
+bool isKevinsOwnVoice(String heard, String sentence) =>
+    ' ${_plainWords(sentence)} '.contains(' ${_plainWords(heard)} ');
+
 /// True when the person ends the talk with their words.
 bool saysGoodbye(String heard) {
-  final words = heard
-      .toLowerCase()
-      .replaceAll(RegExp(r"[^a-z ]"), '')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
   return const {
     'stop',
     'goodbye',
@@ -291,7 +366,7 @@ bool saysGoodbye(String heard) {
     'thats all',
     'that is all',
     'stop listening',
-  }.contains(words);
+  }.contains(_plainWords(heard));
 }
 
 enum VoiceState {
@@ -401,6 +476,20 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
 
   /// The shown answer was not spoken. It can be long, with Markdown.
   bool _saidSilently = false;
+
+  /// Set while a sound may be a person who talks over Kevin. It completes
+  /// when that is decided: he goes on, or a new turn started.
+  Completer<void>? _interruption;
+
+  /// The person can talk over Kevin now: the microphone is on.
+  bool _canInterrupt = false;
+
+  /// This phone took Kevin's own voice for a person. Then only a tap stops
+  /// him, until the screen opens again.
+  bool _hearsHimself = false;
+
+  /// The sentence that Kevin says now.
+  String _sentence = '';
 
   /// The live camera, while it is on. Only in the full screen.
   LiveEye? _eye;
@@ -566,8 +655,66 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Listens while Kevin talks, so the person can talk over him. Without a
+  /// microphone he just talks: a tap still stops him.
+  Future<void> _listenForInterruption(int turn) async {
+    if (!phoneParts.value.mic || _hearsHimself) return;
+    final roomLoudness = _ear.roomLoudness;
+    try {
+      final sound = await device.listen(whileKevinTalks: true);
+      if (turn != _turn) {
+        // Stopped while the microphone was starting. In these two states
+        // nothing else uses it.
+        if (state == VoiceState.typing || state == VoiceState.done) {
+          await device.stopListening();
+        }
+        return;
+      }
+      _ear = Ear.whileKevinTalks(roomLoudness: roomLoudness);
+      _show(() => _canInterrupt = true);
+      _mic = sound.listen((part) => _hearOverKevin(part, turn));
+    } catch (_) {
+      // Above: a tap still stops him.
+    }
+  }
+
+  void _hearOverKevin(Uint8List part, int turn) {
+    if (turn != _turn) return;
+    final sentence = _ear.hear(part);
+    if (_ear.talking && _interruption == null) {
+      // Kevin stops at once. What was said is looked at after that.
+      _interruption = Completer<void>();
+      device.stopPlaying().catchError((_) {});
+      _show(() => state = VoiceState.listening);
+    }
+    if (_interruption == null) return;
+    if (sentence != null) {
+      _heard(sentence, turn, overKevin: true);
+    } else if (!_ear.talking) {
+      _goOnTalking(); // a cough or a door
+    } else {
+      _show(() {}); // the ring around Kevin follows the sound
+    }
+  }
+
+  /// It was no person: Kevin says his sentence again, and the rest. He does
+  /// not listen during it, so a noisy room stops him one time at most.
+  Future<void> _goOnTalking() async {
+    final turn = _turn;
+    await _stopMic();
+    if (turn != _turn) return;
+    _show(() => state = VoiceState.speaking);
+    _endInterruption();
+  }
+
+  void _endInterruption() {
+    _interruption?.complete();
+    _interruption = null;
+  }
+
   Future<void> _stopMic() async {
     _quiet?.cancel();
+    _canInterrupt = false;
     // Not awaited: this is called from inside the stream's own handler,
     // and there the end of the stream can wait for the handler to return.
     unawaited(_mic?.cancel());
@@ -579,7 +726,12 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _heard(Uint8List sentence, int turn) async {
+  /// [overKevin]: the person said it while Kevin talked.
+  Future<void> _heard(
+    Uint8List sentence,
+    int turn, {
+    bool overKevin = false,
+  }) async {
     if (turn != _turn) return;
     await _stopMic();
     // The frame is taken now, at the end of the sentence, while the server
@@ -599,14 +751,38 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (turn != _turn) return;
       _show(() => trouble = 'I could not reach the server. Say it again.');
-      return _listen();
+      final listening = _listen(); // a new turn: Kevin does not go on
+      _endInterruption();
+      return listening;
     }
     if (turn != _turn) return;
     // A noise that is not words comes back empty, or as one letter.
-    if (words.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length < 2) {
-      return _listen();
+    final isNoise = words.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length < 2;
+    if (overKevin) return _heardOverKevin(words, look, isNoise: isNoise);
+    if (isNoise) return _listen();
+    await _reply(words, turn, look: look, askedAloud: true);
+  }
+
+  /// Decides what [words] said over Kevin mean: a noise or his own voice (he
+  /// goes on), "stop" (he is quiet), or something new to answer.
+  Future<void> _heardOverKevin(
+    String words,
+    Future<Photo?>? look, {
+    required bool isNoise,
+  }) async {
+    if (isNoise) return _goOnTalking();
+    if (saysBeQuiet(words)) {
+      final quiet = _beQuiet();
+      _endInterruption();
+      return quiet;
     }
-    await _reply(words, turn, look: look);
+    if (isKevinsOwnVoice(words, _sentence)) {
+      _hearsHimself = true;
+      return _goOnTalking();
+    }
+    final turn = ++_turn;
+    _endInterruption();
+    await _reply(words, turn, look: look, askedAloud: true);
   }
 
   /// True once the server took the words of this turn, or did what they ask.
@@ -641,12 +817,14 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
 
   /// Kevin answers [words], says the answer, and does what it asks for.
   /// [look]: the camera frame that goes with the words. [silent]: the answer
-  /// is only shown.
+  /// is only shown. [askedAloud]: the microphone was in use for the question,
+  /// so it may also be on during the answer.
   Future<void> _reply(
     String words,
     int turn, {
     Future<Photo?>? look,
     bool silent = false,
+    bool askedAloud = false,
   }) async {
     try {
       _show(() {
@@ -686,7 +864,16 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       if (turn != _turn) return;
       if (clockProblem != null) _show(() => trouble = clockProblem);
       if (!silent) {
-        await _speak(answer, turn, keepTrouble: clockProblem != null);
+        try {
+          await _speak(
+            answer,
+            turn,
+            keepTrouble: clockProblem != null,
+            canInterrupt: askedAloud,
+          );
+        } finally {
+          if (turn == _turn) await _stopMic();
+        }
       }
       if (turn != _turn) return;
       // Music fills the room: the phone would hear it as talk. So when music
@@ -907,21 +1094,29 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   /// Says the answer, one sentence after the other. The sound of the next
   /// sentence is made while this one plays. [keepTrouble]: a timer was not
   /// set, and those words matter more than why there is no sound.
+  /// [canInterrupt]: the person can talk over him.
   Future<void> _speak(
     String answer,
     int turn, {
     required bool keepTrouble,
+    required bool canInterrupt,
   }) async {
+    _interruption = null;
     final parts = sentences(answer);
-    Future<Uint8List>? next = parts.isEmpty ? null : api.say(parts[0]);
+    if (parts.isEmpty) return;
+    Future<Uint8List>? next = api.say(parts[0]);
+    next.ignore(); // an error is seen below, where it is awaited
+    // The microphone starts while the first sound is made, to lose no time.
+    if (canInterrupt) await _listenForInterruption(turn);
     for (var i = 0; i < parts.length && next != null; i++) {
       final sound = await next;
       next = i + 1 < parts.length ? api.say(parts[i + 1]) : null;
       // An answer that is never played must not end as an unseen error.
       next?.ignore();
       if (turn != _turn) return;
+      _sentence = parts[i];
       try {
-        await device.play(sound);
+        await _playToTheEnd(sound, turn);
       } catch (_) {
         // The answer is on the screen. Say why there is no sound, and go on.
         if (!keepTrouble) {
@@ -934,6 +1129,18 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
         return;
       }
       if (turn != _turn) return;
+    }
+  }
+
+  /// Plays one sentence. When a noise stopped it, it plays from its start
+  /// again. Also ends when the turn ends.
+  Future<void> _playToTheEnd(Uint8List sound, int turn) async {
+    while (true) {
+      // The person can also start to talk between two sentences.
+      await _interruption?.future;
+      if (turn != _turn) return;
+      await device.play(sound);
+      if (_interruption == null) return;
     }
   }
 
@@ -951,13 +1158,18 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     if (turn == _turn) _close();
   }
 
-  /// A tap on Kevin while he talks: he stops. The full talk listens again;
-  /// the panel stays quiet (its microphone is on only when asked), and the
-  /// mic button listens again.
+  /// A tap on Kevin while he talks: he stops.
   Future<void> _interrupt() async {
     if (state != VoiceState.speaking) return;
+    await _beQuiet();
+  }
+
+  /// Kevin stops talking. The full talk listens again; the panel stays quiet
+  /// (its microphone is on only when asked), and the mic button listens again.
+  Future<void> _beQuiet() async {
     _turn++;
     await device.stopPlaying().catchError((_) {});
+    await _stopMic();
     if (widget.panel) {
       _show(() => state = VoiceState.done);
     } else {
@@ -978,7 +1190,10 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
           : 'I listen. Talk to me.',
     VoiceState.hearing => 'One moment...',
     VoiceState.thinking => 'Kevin thinks...',
-    VoiceState.speaking => 'Kevin talks. Tap him to stop him.',
+    VoiceState.speaking =>
+      _canInterrupt
+          ? 'Kevin talks. Talk or tap him to stop him.'
+          : 'Kevin talks. Tap him to stop him.',
     VoiceState.done =>
       phoneParts.value.mic
           ? 'Tap the microphone to ask again.'
@@ -989,6 +1204,7 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
   Future<void> _again() async {
     _focus.unfocus();
     _turn++;
+    await _stopMic();
     await device.stopPlaying().catchError((_) {});
     _show(() {
       said = '';
