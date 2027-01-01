@@ -19,14 +19,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.RemoteException
 import android.provider.AlarmClock
 import android.provider.MediaStore
+import android.util.Log
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.concurrent.thread
 
 /* What both windows of the app can do on the phone for Kevin (see
  * lib/music.dart): music in YouTube Music, directions in a maps app, an
@@ -81,9 +84,31 @@ open class KevinActivity : FlutterActivity() {
                     "version" -> result.success(appVersion())
                     "report" -> result.success(report(call.argument<String>("address") ?: ""))
                     "web" -> result.success(web(call.argument<String>("address") ?: ""))
+                    "tellKevinTasks" -> {
+                        tellKevinTasks()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /* Kevin Tasks gets its news from home now, so that a reminder for in five
+     * minutes rings on time. It can take seconds, so nobody waits for it. */
+    private fun tellKevinTasks() {
+        val resolver = applicationContext.contentResolver
+        thread {
+            try {
+                // "Unstable": with the plain client, a crash there would end this app too.
+                resolver.acquireUnstableContentProviderClient(KEVIN_TASKS_SYNC)
+                    ?.use { it.call("sync", null, null) }
+            } catch (e: RemoteException) {
+                Log.w("Kevin", "Kevin Tasks stopped while it got its news")
+            } catch (e: RuntimeException) {
+                // It is signed with another key, or failed.
+                Log.w("Kevin", "Kevin Tasks did not get its news: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     /* The version people see on the settings page, like "3.6.3". */
@@ -539,6 +564,8 @@ open class KevinActivity : FlutterActivity() {
         const val FRAME_SIDE = 768
         const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
         const val KEVIN_MAPS = "io.github.kevin_the_llm.kevinmaps"
+        /* SyncProvider.kt in the kevin-tasks repo answers there. */
+        const val KEVIN_TASKS_SYNC = "io.github.kevin_the_llm.kevintasks.sync"
         const val GOOGLE_MAPS = "com.google.android.apps.maps"
         const val PLAY_STORE = "com.android.vending"
         /* F-Droid clients that can hold the owner's store, in order. */

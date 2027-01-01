@@ -1291,6 +1291,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       // Read out loud and music only for the answer that came in just now.
       final last = messages.isEmpty ? null : messages.last;
       if (last != null && !last.fromUser && last.id != before) {
+        unawaited(tellKevinTasks(last.tools));
         // Only here: opening an old chat must never act.
         unawaited(actAtOnce(widget.api, last.proposals));
         unawaited(_afterAnswer(last));

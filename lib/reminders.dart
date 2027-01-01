@@ -5,10 +5,14 @@
 // asks for the list at the start, after each answer, and in the background
 // check (nudges.dart).
 //
+// With Kevin Tasks on the server, "remind me at 5" makes a task there, and Kevin
+// Tasks rings for it. This app then only tells Kevin Tasks that there is news.
+//
 // The server also pushes a reminder when it is due. The app keeps the ids of
 // the reminders it has seen, so none shows twice.
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -91,6 +95,24 @@ int notificationId(String reminderId) {
 
 bool get _canRing =>
     Platform.isAndroid && !Platform.environment.containsKey('FLUTTER_TEST');
+
+const _phone = MethodChannel('io.github.kevin_the_llm.kevin/music');
+
+/// The name among the tools of an answer for the server whose tools make tasks.
+const _errandServer = 'errands';
+
+/// Lets Kevin Tasks on this phone get its news, when an answer with [tools] can
+/// have made or changed a task. Without that app it does nothing.
+Future<void> tellKevinTasks(List<String> tools) async {
+  if (!tools.contains(_errandServer)) return;
+  try {
+    await _phone.invokeMethod<void>('tellKevinTasks');
+  } on PlatformException {
+    // Kevin Tasks looks by itself too, only later.
+  } on MissingPluginException {
+    // Not an Android phone.
+  }
+}
 
 /// Gets the reminders from the server and sets their alarms. True when a new
 /// one can ring late, because Android does not let the app set exact alarms.
