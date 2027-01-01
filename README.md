@@ -105,6 +105,21 @@ This needs kevin-server 0.3.12. From 0.3.1 only the weather and plain chat
 work (with the chart's `locked-phone` chat entry), and with an older server
 every ask on a locked phone waits for the unlock.
 
+### Asking about the screen
+
+Open Kevin over another app, and he can answer questions about what it shows.
+Tap "Ask about screen" before your question, or say it in words: "what's on my
+screen?", "summarize this article".
+
+Android makes a picture of the app each time Kevin opens over it, and shows a
+short flash at the edges of the screen. The picture stays in the phone's memory.
+It goes to your chat server only with such a question, and is kept there like a
+photo that you send. Kevin never gets it on a locked phone, and an app that
+hides its screen, like a bank's, is black in it.
+
+To turn it off, use "Use screenshot" on the phone's page for the digital
+assistant app. It needs Android 12 or newer, with Kevin as that app.
+
 ### "Hey Kevin"
 
 The settings page has three choices for when Kevin listens for his name:
@@ -323,6 +338,7 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/main.dart`: setup, sign-in, chat list, chat.
 - `lib/shared_login.dart`: one login for all the Kevin apps on the phone.
 - `lib/voice.dart`: the spoken talk and the assistant panel.
+- `lib/screen_look.dart`: the screen under the panel, for a question about it.
 - `lib/errands.dart`: the Errands, Approvals and Activity tabs.
 - `lib/nudges.dart`: the check for nudges and reminders in the background.
 - `lib/reminders.dart`: the alarms for reminders.
@@ -354,6 +370,7 @@ To ship your own build under your own name, change `applicationId` in
 - `android/.../KevinWidget.kt`: the two home screen widgets.
 - `android/.../KevinVoiceService.kt`: Kevin as the assistant, and when he
   listens for "Hey Kevin".
+- `android/.../ScreenPicture.kt`: the picture of the screen, until the panel takes it.
 - `android/.../OfflineModel.kt`: downloads that model, checks it and deletes it.
 - `android/.../OfflineKevin.kt`: runs that model and streams its answer.
 - `tool/wake_word/`: how the "Hey Kevin" model was made.
