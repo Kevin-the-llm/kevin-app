@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.22.0...v0.23.0) (2027-01-01)
+
+
+### Features
+
+* a reminder you ask Kevin for rings in Kevin Tasks ([#90](https://github.com/Kevin-the-llm/kevin-app/issues/90)) ([a48f858](https://github.com/Kevin-the-llm/kevin-app/commit/a48f858a0eb080e45e7e25494e8185ff43897e7b))
+
 ## [0.22.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.21.0...v0.22.0) (2026-12-31)
 
 
