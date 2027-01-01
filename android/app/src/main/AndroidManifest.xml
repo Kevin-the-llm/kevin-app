@@ -31,8 +31,13 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29"
         tools:replace="android:maxSdkVersion"/>
-    <!-- Kevin sets a timer or an alarm in the phone's clock app. -->
+    <!-- Kevin sets and cancels timers and alarms in the phone's clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <!-- "Turn on Do Not Disturb" and "make the screen brighter". The person
+         allows each on a page of Android's settings, at the first ask. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions"/>
     <!-- Nothing leaves the phone in a backup. The stored login is sealed with
          a key that never leaves this phone, so a copy could not be opened. -->
     <application

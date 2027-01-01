@@ -79,6 +79,7 @@ final _alarmPattern = RegExp(
   '^(?:set|make)?(?: an| the| my)? ?alarm (?:for|at) $_time',
 );
 final _wakePattern = RegExp('^wake me(?: up)? at $_time');
+final _wholeTime = RegExp('^$_time');
 
 /// The answer to a plain timer or alarm ask, with the clock app's step in it.
 /// Null for anything else, and for any doubt.
@@ -103,7 +104,7 @@ String plainWords(String text) {
 }
 
 /// 7, "seven" or "twenty five" as a number, or null.
-int? _number(String text) {
+int? wordsAsNumber(String text) {
   final number = int.tryParse(text) ?? _numberWords[text] ?? _tensWords[text];
   if (number != null) return number;
   final words = text.split(' ');
@@ -125,7 +126,7 @@ int? _seconds(String text) {
   for (final part in _durationPart.allMatches(text)) {
     final between = text.substring(position, part.start).trim();
     if (between.isNotEmpty && between != 'and') return null;
-    final amount = _number(part[1]!);
+    final amount = wordsAsNumber(part[1]!);
     if (amount == null) return null;
     final unit = _unitSeconds[part[2]![0]]!;
     total += amount * unit;
@@ -186,7 +187,7 @@ QuickAnswer? _alarm(String ask) {
     'hour': hour,
     'minute': minute,
     'label': '',
-  }, 'an alarm for ${_timeInWords(hour, minute)}');
+  }, 'an alarm for ${timeInWords(hour, minute)}');
 }
 
 /// The hour on a 24-hour clock, or null when am or pm is unclear.
@@ -215,8 +216,19 @@ int? _alarmHour(RegExpMatch match, {required bool isWakeUp}) {
   return isWakeUp ? hour % 12 : null;
 }
 
+/// "7:30 pm" or "7 in the morning" on a 24-hour clock. Null when it is no
+/// time, or am or pm is unclear.
+({int hour, int minute})? timeOfDay(String text) {
+  final match = _wholeTime.firstMatch(text);
+  if (match == null) return null;
+  final hour = _alarmHour(match, isWakeUp: false);
+  final minute = int.parse(match.namedGroup('minute') ?? '0');
+  if (hour == null || minute > 59) return null;
+  return (hour: hour, minute: minute);
+}
+
 /// "7:05 am".
-String _timeInWords(int hour, int minute) {
+String timeInWords(int hour, int minute) {
   final shownHour = hour % 12 == 0 ? 12 : hour % 12;
   final shownMinute = '$minute'.padLeft(2, '0');
   return '$shownHour:$shownMinute ${hour < 12 ? 'am' : 'pm'}';

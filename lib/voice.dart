@@ -863,15 +863,21 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
       _music = const [];
       // Before the speech: a timer must not start late, or never when the
       // person stops Kevin.
-      final clockProblem = await runClockSteps(steps);
+      final problem = await runStepsBeforeSpeech(steps);
       if (turn != _turn) return;
-      if (clockProblem != null) _show(() => trouble = clockProblem);
+      if (problem != null) {
+        _show(() => trouble = problem);
+      } else if (steps.any((step) => step.opensClock)) {
+        _close();
+        return;
+      }
       if (!silent) {
         try {
+          // The answer says that it is done, so the problem is said instead.
           await _speak(
-            answer,
+            problem ?? answer,
             turn,
-            keepTrouble: clockProblem != null,
+            keepTrouble: problem != null,
             canInterrupt: askedAloud,
           );
         } finally {

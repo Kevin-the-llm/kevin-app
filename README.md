@@ -100,13 +100,30 @@ After that it reads the position when such a card is on the screen, and sends it
 Kevin Maps on your own server for the route. Kevin and the chat never see it, so
 he can't say the travel time out loud.
 
+### Your phone
+
+Plain asks like these change something on the phone itself:
+
+- "Cancel my 7 am alarm", "cancel my next alarm" or "change my 7 am alarm to
+  7:30 am". The clock app opens, because it does not tell Kevin whether it
+  found the alarm. A repeating alarm is only skipped the next time.
+- "Cancel the timer" stops a timer that rings. Android lets no other app stop
+  one that is still running, so Kevin opens your timers for that.
+- "Turn on the flashlight", "turn on Do Not Disturb", "set the screen brightness
+  to 50%" or "make the screen brighter". At the first ask for Do Not Disturb or
+  the brightness, Android shows a page where you allow it. From Android 15 on,
+  Kevin can only turn off Do Not Disturb when he turned it on.
+
+This needs kevin-server 0.3.54, or offline Kevin.
+
 ### On a locked phone
 
 The assistant panel can open over the lock screen. While the phone is
 locked, Kevin runs only asks that are safe for anyone holding the phone:
 
 - the weather
-- a timer or an alarm
+- timers and alarms, also to cancel or change one
+- the phone's flashlight, Do Not Disturb and screen brightness
 - lights, switches, fans, thermostats, TVs and speakers, and vacuums
 - other devices the server's owner names, like a script that starts the
   dishwasher (`LOCKED_PHONE_ENTITIES` on the errand server)
@@ -252,6 +269,8 @@ can be wrong more often than Kevin at home, and the first answer takes longer.
 Timers and alarms work too, in plain words like "set a timer for 5 minutes",
 "set an alarm for 7:30 am" or "wake me up at 6". Fixed rules set them in the
 phone's clock app, not the model, so the time is right or nothing is set.
+"Cancel my 7 am alarm", "turn on the flashlight" and the other asks under
+"Your phone" below work in the same way.
 
 Your day works in the same way: "what's on tomorrow?", "what's on my calendar
 this week?", "what are my tasks?" or "what are my reminders?". While offline
@@ -362,6 +381,8 @@ To ship your own build under your own name, change `applicationId` in
 - `lib/offline_model_card.dart`: its switch on the settings page.
 - `lib/offline_kevin.dart`: what offline Kevin is told with each question.
 - `lib/quick_clock.dart`: timers and alarms without a connection.
+- `lib/quick_phone.dart`: cancelling those, and the phone's settings, without a
+  connection.
 - `lib/day_copy.dart`: the coming days, saved on the phone for offline Kevin.
 - `lib/day_ask.dart`: which questions about the day he understands.
 - `lib/day_answer.dart`: what he answers to them.

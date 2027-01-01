@@ -668,7 +668,11 @@ void main() {
       expect(const QuickAnswer('Done.', 'lights').tools, ['home']);
       expect(const QuickAnswer('Sunny.', 'weather').tools, isEmpty);
       expect(calls.single.$1, '/api/quick');
-      expect(calls.single.$2, {'text': 'office lights on', 'clock': true});
+      expect(calls.single.$2, {
+        'text': 'office lights on',
+        'clock': true,
+        'phone': true,
+      });
     });
 
     test('a quick timer carries the clock app\'s step', () async {
@@ -691,7 +695,11 @@ void main() {
         final got = await api().quickLocked('turn on the tv');
         expect((got?.text, got?.kind), ('Turned on the TV', 'home'));
         expect(calls.single.$1, '/api/quick/locked');
-        expect(calls.single.$2, {'text': 'turn on the tv', 'clock': true});
+        expect(calls.single.$2, {
+          'text': 'turn on the tv',
+          'clock': true,
+          'phone': true,
+        });
         answer = '{"handled": false}';
         expect(await api().quickLocked('unlock the door'), isNull);
         expect(calls.last.$1, '/api/quick/locked');
