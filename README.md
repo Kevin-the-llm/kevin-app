@@ -14,6 +14,8 @@ It works with the LibreChat chat server.
 - **Chats.** Talk to Kevin. Pictures and clips he makes show in the chat.
   Tap a picture to open it alone; there you can zoom, save it to the phone,
   or share it.
+- **Files and links.** Send Kevin a PDF, a document or a link from the chat, or
+  from another app's Share menu. See below.
 - **Talk.** A spoken conversation, with an optional live camera: Kevin sees
   what you show him.
   Talk over him, or tap him, and he stops. For that the microphone stays on
@@ -71,6 +73,21 @@ The app asks the chat server where the other servers are: it reads
 0.5.0 publish that file). It never guesses a host name, and it uses only
 `https` addresses. With no errand server listed, the chat still works and
 the errand, voice and weather parts do not.
+
+### Files and links
+
+Tap **+** next to the message box and pick files, or choose Kevin in the Share menu of
+another app. What you share waits in a new chat until you tap Send.
+
+- Kevin reads PDFs, Word (`.docx`), Excel, OpenDocument text and tables, web pages,
+  calendar files, emails and plain text, up to 15 MB each. He can't read PowerPoint,
+  old Word files (`.doc`), sound or video.
+- A PDF with no words in it, like a scan, goes to him as photos of its first 10 pages.
+- He reads only the first part of a long file, and the chat says so. All files of one
+  chat share that room.
+- Files go only to your own server. The kevin-deploy chart 0.22.3 and newer deletes them
+  after 30 days, as it does photos.
+- To read a link he needs the chart's web search (`webSearch.enabled`).
 
 ### Places
 

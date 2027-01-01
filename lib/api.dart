@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'app_card.dart';
 import 'borrowed_login.dart';
+import 'document.dart';
 import 'found_task.dart';
 import 'music.dart';
 import 'photo.dart';
@@ -25,6 +26,9 @@ import 'dart:typed_data';
 const _userAgent =
     'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) '
     'Chrome/130.0.0.0 Mobile Safari/537.36';
+
+/// The model's room when the chat server does not tell it.
+const _usualContextTokens = 16000;
 const _noParent = '00000000-0000-0000-0000-000000000000';
 
 /// The tools whose output may start music, maps or the clock.
@@ -60,6 +64,22 @@ class SignedOut extends ApiError {
 /// the server's owner list. The login itself is fine: it was just renewed.
 class NotForThisAccount extends ApiError {
   NotForThisAccount() : super(401, 'Errands are for the owners\' accounts.');
+}
+
+/// The chat server found no words in a file, like a PDF that is a scan.
+class NoWordsInDocument extends ApiError {
+  NoWordsInDocument(String name) : super(500, 'Kevin found no words in $name.');
+}
+
+/// A file that is on the chat server.
+class SentDocument {
+  SentDocument(this.file, this.textLength);
+
+  /// What [Api.send] needs in `files`.
+  final Map<String, dynamic> file;
+
+  /// How many letters the server found in it.
+  final int textLength;
 }
 
 class Conversation {
@@ -121,6 +141,7 @@ class Message {
     required this.tools,
     required this.pictures,
     required this.failed,
+    this.documents = const [],
     this.videos = const [],
     this.music = const [],
     this.apps = const [],
@@ -135,6 +156,9 @@ class Message {
   final List<String> tools;
   final List<String> pictures; // paths on the server, e.g. /images/...
   final bool failed;
+
+  /// The names of the files the person sent with the message.
+  final List<String> documents;
 
   /// Clips Kevin made: paths on the server, `/videos/<signature>/<file>`.
   /// The picture with the same number in [pictures] is the clip's first frame.
@@ -276,6 +300,7 @@ class Message {
       text: withoutDirectionMarks(shown).trim(),
       tools: tools,
       pictures: pictures,
+      documents: _documentNames(m),
       failed: m['error'] == true || _hasErrorPart(m['content']),
       videos: videos,
       music: m['isCreatedByUser'] == true ? const [] : music,
@@ -285,6 +310,17 @@ class Message {
       proposals: m['isCreatedByUser'] == true ? const [] : proposals,
     );
   }
+}
+
+/// The names of the files in a message from the server. Photos don't count.
+List<String> _documentNames(Map<dynamic, dynamic> message) {
+  final names = <String>[];
+  for (final file in message['files'] as List? ?? const []) {
+    if (file is! Map || '${file['type']}'.startsWith('image/')) continue;
+    final name = file['filename'];
+    if (name is String) names.add(withoutDirectionMarks(name));
+  }
+  return names;
 }
 
 class Errand {
@@ -1002,15 +1038,39 @@ class Api {
   Future<List<Message>> messages(String conversationId) async {
     final json = await _call('GET', '/api/messages/$conversationId');
     final list = json is List ? json : const [];
-    return [
+    final messages = [
       for (final m in list)
         if (m is Map) Message.fromJson(Map<String, dynamic>.from(m)),
     ];
+    var documentCount = 0;
+    for (final message in messages) {
+      documentCount += message.documents.length;
+    }
+    _documentsInChat[conversationId] = documentCount;
+    return messages;
+  }
+
+  /// How many files each chat holds, as last read from the server.
+  final _documentsInChat = <String, int>{};
+
+  /// How much of each file Kevin reads, in the model's word pieces (about 4
+  /// letters). The server reads every file of a chat again for each answer, and
+  /// does not answer at all when they don't fit, so all share a third of its room.
+  Future<int> documentTokens(
+    String? conversationId, {
+    required int newDocuments,
+  }) async {
+    final preset = (await _defaultSpec())['preset'] as Map? ?? const {};
+    final room = preset['maxContextTokens'];
+    final roomForDocuments = (room is int ? room : _usualContextTokens) ~/ 3;
+    final count = (_documentsInChat[conversationId] ?? 0) + newDocuments;
+    return roomForDocuments ~/ max(1, count);
   }
 
   /// Sends [text]. Returns the conversation id (new for a first message).
   /// [spoken]: the person said it, and Kevin's answer will be read out loud.
-  /// [files]: photos sent with the message, as [sendPhoto] gave them.
+  /// [files]: photos and files sent with the message, as [sendPhoto] and
+  /// [sendDocument] gave them.
   /// [locked]: the phone is locked, so Kevin answers with no tools. Throws
   /// [NoLockedChat] when the server has no entry for that.
   Future<String> send(
@@ -1028,6 +1088,10 @@ class Api {
     if (spoken) text = '$text\n\n$spokenHint';
     final preset = Map<String, dynamic>.from(spec['preset'] as Map? ?? {});
     final endpoint = '${preset['endpoint']}';
+    var newDocuments = 0;
+    for (final file in files ?? const <Map<String, dynamic>>[]) {
+      if (!'${file['type']}'.startsWith('image/')) newDocuments++;
+    }
     final body = <String, dynamic>{
       'text': text,
       'sender': 'User',
@@ -1042,6 +1106,10 @@ class Api {
       'modelLabel': preset['modelLabel'],
       'spec': spec['name'],
       'maxContextTokens': preset['maxContextTokens'],
+      'fileTokenLimit': await documentTokens(
+        conversationId,
+        newDocuments: newDocuments,
+      ),
       'key': 'never',
       'isTemporary': false,
       'isRegenerate': false,
@@ -1235,7 +1303,62 @@ class Api {
     };
   }
 
-  Future<(int, dynamic)> _postPhoto(Photo photo) async {
+  Future<(int, dynamic)> _postPhoto(Photo photo) => _postFile(
+    '/api/files/images',
+    name: 'photo.jpg',
+    type: 'image/jpeg',
+    bytes: photo.bytes,
+    extraFields: {'width': '${photo.width}', 'height': '${photo.height}'},
+  );
+
+  /// Puts a file on the chat server, for the next message. The server takes
+  /// the words out of it, and Kevin reads those with the message. Throws
+  /// [NoWordsInDocument] for a PDF that is a scan.
+  Future<SentDocument> sendDocument(Document document) async {
+    if (_token == null) await _refresh();
+    var (status, json) = await _postDocument(document);
+    if (status == 401) {
+      await _refresh();
+      (status, json) = await _postDocument(document);
+    }
+    if (status == 401) throw SignedOut();
+    if (json is Map && json['message'] == 'No text found in document') {
+      throw NoWordsInDocument(document.name);
+    }
+    if (status >= 400 || json is! Map || json['filepath'] is! String) {
+      throw ApiError(status, 'Kevin could not read ${document.name}.');
+    }
+    final text = json['text'];
+    final textLength = text is String ? text.length : 0;
+    if (textLength > _mostLetters) {
+      throw ApiError(413, '${document.name} is too long for Kevin to read.');
+    }
+    return SentDocument({
+      for (final key in const ['file_id', 'filepath', 'type', 'filename'])
+        key: json[key],
+    }, textLength);
+  }
+
+  /// The chat server refuses a message with more letters than this in its files.
+  static const _mostLetters = 1000000;
+
+  Future<(int, dynamic)> _postDocument(Document document) => _postFile(
+    '/api/files',
+    name: document.name,
+    type: document.type,
+    bytes: document.bytes,
+    // "context": take the words out, and give them to the model.
+    extraFields: {'tool_resource': 'context'},
+  );
+
+  /// Sends one file to the chat server, as its own web page does.
+  Future<(int, dynamic)> _postFile(
+    String path, {
+    required String name,
+    required String type,
+    required Uint8List bytes,
+    required Map<String, String> extraFields,
+  }) async {
     final spec = await _defaultSpec();
     final preset = spec['preset'] as Map? ?? const {};
     final boundary = 'kevin-${_uuid()}';
@@ -1243,9 +1366,8 @@ class Api {
       'file_id': _uuid(),
       'endpoint': '${preset['endpoint']}',
       'endpointType': 'custom',
-      'width': '${photo.width}',
-      'height': '${photo.height}',
       'message_file': 'true',
+      ...extraFields,
     };
     final body = BytesBuilder(copy: false);
     fields.forEach(
@@ -1256,16 +1378,18 @@ class Api {
         ),
       ),
     );
+    // The server decodes the name. Encoded, it can't break out of the header.
+    final safeName = Uri.encodeComponent(name);
     body.add(
       utf8.encode(
         '--$boundary\r\n'
-        'Content-Disposition: form-data; name="file"; filename="photo.jpg"\r\n'
-        'Content-Type: image/jpeg\r\n\r\n',
+        'Content-Disposition: form-data; name="file"; filename="$safeName"\r\n'
+        'Content-Type: $type\r\n\r\n',
       ),
     );
-    body.add(photo.bytes);
+    body.add(bytes);
     body.add(utf8.encode('\r\n--$boundary--\r\n'));
-    final req = await _http.postUrl(Uri.parse('$base/api/files/images'));
+    final req = await _http.postUrl(Uri.parse('$base$path'));
     req.headers.set(HttpHeaders.userAgentHeader, _userAgent);
     req.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (_token != null) {

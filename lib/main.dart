@@ -25,6 +25,8 @@ import 'day_answer.dart';
 import 'day_ask.dart';
 import 'day_copy.dart';
 import 'demo_api.dart';
+import 'document.dart';
+import 'document_chip.dart';
 import 'errands.dart';
 import 'home_ca.dart';
 import 'home_chats.dart';
@@ -44,6 +46,7 @@ import 'proposal_card.dart';
 import 'reminders.dart';
 import 'report.dart';
 import 'settings.dart';
+import 'shared.dart';
 import 'shared_login.dart';
 import 'store.dart';
 import 'today.dart';
@@ -648,8 +651,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> open(Widget screen) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
-  Future<void> ask() =>
-      open(ChatScreen(api: api, conversation: null, onSignedOut: out));
+  Future<void> ask({SharedContent? shared}) => open(
+    ChatScreen(api: api, conversation: null, shared: shared, onSignedOut: out),
+  );
 
   @override
   void initState() {
@@ -661,11 +665,18 @@ class _HomeScreenState extends State<HomeScreen> {
       Navigator.of(context).popUntil((r) => r.isFirst);
       ask();
     });
+    // The same for the Share menu of another app.
+    ShareMenu.listen((shared) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      ask(shared: shared);
+    });
   }
 
   @override
   void dispose() {
     WidgetTaps.stop();
+    ShareMenu.stop();
     super.dispose();
   }
 
@@ -879,10 +890,14 @@ class ChatScreen extends StatefulWidget {
     required this.api,
     required this.conversation,
     this.offlineChat,
+    this.shared,
     required this.onSignedOut,
   });
   final Api api;
   final Conversation? conversation;
+
+  /// What another app shared, ready to send in this new chat.
+  final SharedContent? shared;
 
   /// A chat with offline Kevin to go on with. The server does not know it, so
   /// there is no [conversation] then.
@@ -941,6 +956,15 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   List<Photo> photos = [];
   List<Photo> _sendingPhotos = const []; // with the message on its way
 
+  /// Files to go with the next message, and with the one on its way.
+  List<Document> documents = [];
+  List<Document> _sendingDocuments = const [];
+
+  /// Which part of a long file Kevin did not read, in words for the person.
+  String? _unreadPart;
+
+  bool get _hasAttachments => photos.isNotEmpty || documents.isNotEmpty;
+
   /// Kevin reads his answers to typed messages out loud (settings.dart).
   bool aloud = false;
   VoiceDevice? _speaker;
@@ -956,7 +980,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _lookAtBox() {
     final now =
-        _focus.hasFocus || _input.text.trim().isNotEmpty || photos.isNotEmpty;
+        _focus.hasFocus || _input.text.trim().isNotEmpty || _hasAttachments;
     if (now != typing && mounted) setState(() => typing = now);
   }
 
@@ -974,8 +998,14 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     conversationId = widget.conversation?.id;
     _input.text = ChatScreen.drafts[conversationId ?? ''] ?? '';
+    final shared = widget.shared;
+    if (shared != null) {
+      // Under the draft, if there is one: it must not get lost.
+      _input.text = '${_input.text}\n${shared.text}'.trim();
+      _attach(shared.files);
+    }
     // A draft is already in the box: the button must be "send" at once.
-    typing = _input.text.trim().isNotEmpty;
+    typing = _input.text.trim().isNotEmpty || _hasAttachments;
     _signOutsAtOpen = ChatScreen.signOuts;
     _input.addListener(_lookAtBox);
     _focus.addListener(_lookAtBox);
@@ -1118,7 +1148,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   /// The Send button: sends words or photos. With an empty box it puts the
   /// cursor in the box instead. It looks at the box when it is tapped.
   void _sendOrType() {
-    if (_input.text.trim().isNotEmpty || photos.isNotEmpty) {
+    if (_input.text.trim().isNotEmpty || _hasAttachments) {
       _send();
       return;
     }
@@ -1231,13 +1261,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       final got = await getPhotos(camera: camera);
       if (got.isNotEmpty && mounted) {
-        setState(() {
-          final room = maxPhotos - photos.length;
-          photos = [...photos, ...got.take(room)];
-          if (got.length > room) {
-            error = 'Up to $maxPhotos photos go with one message.';
-          }
-        });
+        setState(() => _attach(PickedFiles(photos: got)));
       }
     } on PhotoProblem catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -1245,21 +1269,116 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     _lookAtBox();
   }
 
+  /// Picks files for the next message.
+  Future<void> _getFiles() async {
+    if (pending != null || waiting) return;
+    final picked = await pickFiles();
+    if (!mounted) return;
+    setState(() => _attach(picked));
+    _lookAtBox();
+  }
+
+  /// Puts photos and files with the next message, up to [maxPhotos] together,
+  /// and says which ones can't go.
+  void _attach(PickedFiles picked) {
+    final problems = [...picked.problems];
+    final room = maxPhotos - photos.length - documents.length;
+    final addedPhotos = picked.photos.take(room).toList();
+    final addedDocuments = picked.documents.take(room - addedPhotos.length);
+    photos = [...photos, ...addedPhotos];
+    documents = [...documents, ...addedDocuments];
+    if (picked.photos.length + picked.documents.length > room) {
+      problems.add('Up to $maxPhotos photos or files go with one message.');
+    }
+    if (problems.isNotEmpty) error = problems.join('\n');
+  }
+
+  /// What Kevin is asked when the person sends photos or files with no words.
+  String _askAboutAttachments() {
+    if (documents.length == 1 && photos.isEmpty) return 'What is in this file?';
+    if (documents.isNotEmpty) return 'What is in these files?';
+    if (photos.length == 1) return 'What do you see in this picture?';
+    return 'What do you see in these pictures?';
+  }
+
+  /// Puts photos and files on the server. Returns what the message needs.
+  Future<List<Map<String, dynamic>>> _upload(
+    List<Photo> sentPhotos,
+    List<Document> sentDocuments,
+  ) async {
+    final files = <Map<String, dynamic>>[];
+    for (final photo in sentPhotos) {
+      files.add(await widget.api.sendPhoto(photo));
+    }
+    final notes = <String>[];
+    final lengths = <String, int>{};
+    for (final document in sentDocuments) {
+      try {
+        final sent = await widget.api.sendDocument(document);
+        files.add(sent.file);
+        lengths[document.name] = sent.textLength;
+      } on NoWordsInDocument {
+        final room = maxPhotos - sentPhotos.length - sentDocuments.length + 1;
+        files.addAll(await _uploadScan(document, room, notes));
+      }
+    }
+    notes.addAll(await _longFiles(lengths));
+    if (notes.isNotEmpty) _unreadPart = notes.join('\n');
+    return files;
+  }
+
+  /// Sends a PDF with no words in it, like a scan, as photos of its pages.
+  Future<List<Map<String, dynamic>>> _uploadScan(
+    Document document,
+    int room,
+    List<String> notes,
+  ) async {
+    final pages = document.isPdf ? await pdfPages(document, most: room) : null;
+    if (pages == null) throw NoWordsInDocument(document.name);
+    final shown = pages.photos.length;
+    if (pages.pageCount > shown) {
+      notes.add(
+        'Kevin sees only the first $shown of the ${pages.pageCount} pages '
+        'of ${document.name}.',
+      );
+    }
+    return [for (final page in pages.photos) await widget.api.sendPhoto(page)];
+  }
+
+  /// A note for each file that may be too long for Kevin to read to the end.
+  /// [lengths]: the letters in each file, by its name.
+  Future<List<String>> _longFiles(Map<String, int> lengths) async {
+    if (lengths.isEmpty) return const [];
+    final tokens = await widget.api.documentTokens(
+      conversationId,
+      newDocuments: lengths.length,
+    );
+    // A piece has about 4 letters, but fewer in a table of numbers.
+    final surelyRead = tokens * 3;
+    return [
+      for (final MapEntry(key: name, value: length) in lengths.entries)
+        if (length > surelyRead)
+          '$name is long, so Kevin may read only the first part.',
+    ];
+  }
+
   Future<void> _send() async {
     final typed = _input.text;
     var text = typed.trim();
     final sent = photos;
-    if ((text.isEmpty && sent.isEmpty) || pending != null || waiting) return;
-    if (text.isEmpty) {
-      text = sent.length == 1
-          ? 'What do you see in this picture?'
-          : 'What do you see in these pictures?';
-    }
+    final sentDocuments = documents;
+    final onlyWords = !_hasAttachments;
+    if ((text.isEmpty && onlyWords) || pending != null || waiting) return;
+    if (text.isEmpty) text = _askAboutAttachments();
+    if (onlyWords) text = askAboutLinkAlone(text);
     _input.clear();
     setState(() {
       pending = text;
       _sendingPhotos = sent;
+      _sendingDocuments = sentDocuments;
       photos = [];
+      documents = [];
+      _unreadPart = null;
       error = null;
     });
     _toEnd();
@@ -1267,18 +1386,16 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     _quiet();
     var reachedServer = false;
     try {
-      if (sent.isEmpty && _hasOfflineKevin && await _isOutOfReach()) {
+      if (onlyWords && _hasOfflineKevin && await _isOutOfReach()) {
         if (await _usePhoneOffline(text)) return;
         if (await _showDayOffline(text)) return;
         await _answerOffline(text);
         return;
       }
       // The weather or the house: about a second, without the model.
-      if (sent.isEmpty && await _quick(text)) return;
+      if (onlyWords && await _quick(text)) return;
       // All the photos go with the one message, in the order picked.
-      final files = sent.isEmpty
-          ? null
-          : [for (final p in sent) await widget.api.sendPhoto(p)];
+      final files = onlyWords ? null : await _upload(sent, sentDocuments);
       final id = await widget.api.send(
         text,
         conversationId: conversationId,
@@ -1311,9 +1428,13 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) {
         final keepForOneMoreTry = error != null && !reachedServer;
         setState(() {
-          if (keepForOneMoreTry && photos.isEmpty) photos = sent;
+          if (keepForOneMoreTry && !_hasAttachments) {
+            photos = sent;
+            documents = sentDocuments;
+          }
           pending = null;
           _sendingPhotos = const [];
+          _sendingDocuments = const [];
         });
         if (keepForOneMoreTry) _putBack(typed);
       }
@@ -1630,6 +1751,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
               text: pending!,
               tools: const [],
               pictures: const [],
+              documents: [for (final d in _sendingDocuments) d.name],
               failed: false,
             ),
             api: widget.api,
@@ -1674,6 +1796,15 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ),
       ],
+      if (_unreadPart != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Text(
+            _unreadPart!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: k.soft, fontWeight: FontWeight.w600),
+          ),
+        ),
       if (error != null)
         Padding(
           padding: const EdgeInsets.all(16),
@@ -1767,10 +1898,35 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
+                    if (documents.isNotEmpty)
+                      Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.fromLTRB(4, 10, 0, 2),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final document in documents)
+                              DocumentChip(
+                                document.name,
+                                color: k.soft,
+                                background: k.edge,
+                                onRemove: () {
+                                  setState(
+                                    () =>
+                                        documents = [...documents]
+                                          ..remove(document),
+                                  );
+                                  _lookAtBox();
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        // Photos for Kevin: take one, or pick some.
+                        // Photos for Kevin: take one, or pick some. Or files.
                         if (phoneParts.value.camera)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
@@ -1786,14 +1942,26 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
                           ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
-                          child: IconButton(
-                            icon: const Icon(Icons.image_outlined),
-                            tooltip: 'Send Kevin photos',
-                            color: k.soft,
-                            visualDensity: VisualDensity.compact,
-                            onPressed: pending == null && !waiting
-                                ? () => _getPhoto(camera: false)
-                                : null,
+                          child: PopupMenuButton<VoidCallback>(
+                            icon: const Icon(Icons.add),
+                            tooltip: 'Send Kevin photos or files',
+                            iconColor: k.soft,
+                            color: k.card,
+                            style: const ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            enabled: pending == null && !waiting,
+                            onSelected: (pick) => pick(),
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: () => _getPhoto(camera: false),
+                                child: const Text('Photos'),
+                              ),
+                              PopupMenuItem(
+                                value: _getFiles,
+                                child: const Text('Files'),
+                              ),
+                            ],
                           ),
                         ),
                         Expanded(
@@ -1948,6 +2116,15 @@ class _Bubble extends StatelessWidget {
                           ),
                         ),
                     ],
+                  ),
+                ),
+              for (final name in message.documents)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: DocumentChip(
+                    name,
+                    color: Colors.white,
+                    background: Colors.white24,
                   ),
                 ),
               SelectableText(
