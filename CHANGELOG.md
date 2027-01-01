@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.24.0...v0.25.0) (2027-01-01)
+
+
+### Features
+
+* ask Kevin about what is on your screen ([#97](https://github.com/Kevin-the-llm/kevin-app/issues/97)) ([ad835b7](https://github.com/Kevin-the-llm/kevin-app/commit/ad835b756125421f434fdf92e2085f0f2e3b5d1d))
+* cancel alarms, and change the flashlight, Do Not Disturb and brightness ([#96](https://github.com/Kevin-the-llm/kevin-app/issues/96)) ([69a5f40](https://github.com/Kevin-the-llm/kevin-app/commit/69a5f40a63fd740491a7d7e4edac59e03de1aebd))
+
 ## [0.24.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.23.0...v0.24.0) (2027-01-01)
 
 
