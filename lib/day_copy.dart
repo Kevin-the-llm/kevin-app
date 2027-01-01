@@ -177,8 +177,10 @@ Future<DayCopy> _getDays(Api api, DateTime now) async {
   final hasTasks = listedAddress(servers, 'tasks') != null;
   return DayCopy(
     savedAt: now,
-    events: hasCalendar ? await _orNotAllowed(_getEvents(api, now)) : null,
-    tasks: hasTasks ? await _orNotAllowed(_getTasks(api)) : null,
+    events: hasCalendar
+        ? await _orNotAllowed(getEvents(api, now, _daysToSave))
+        : null,
+    tasks: hasTasks ? await _orNotAllowed(getTasks(api)) : null,
     reminders: await api.reminders(),
   );
 }
@@ -193,8 +195,9 @@ Future<T?> _orNotAllowed<T>(Future<T> answer) async {
   }
 }
 
-Future<List<DayEvent>> _getEvents(Api api, DateTime now) async {
-  final endDay = DateTime(now.year, now.month, now.day + _daysToSave);
+/// The events of [dayCount] days in Kevin Calendar, from the day of [now] on.
+Future<List<DayEvent>> getEvents(Api api, DateTime now, int dayCount) async {
+  final endDay = DateTime(now.year, now.month, now.day + dayCount);
   final answer = await api.calendar(
     'GET',
     '/v1/instances?from=${dateText(now)}&to=${dateText(endDay)}',
@@ -207,7 +210,8 @@ Future<List<DayEvent>> _getEvents(Api api, DateTime now) async {
   return events;
 }
 
-Future<List<DayTask>> _getTasks(Api api) async {
+/// Every open task in Kevin Tasks.
+Future<List<DayTask>> getTasks(Api api) async {
   // Without a cursor the answer has every open task.
   final answer = await api.tasks('GET', '/v1/sync');
   final tasks = <DayTask>[];
