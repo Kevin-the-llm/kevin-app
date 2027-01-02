@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.26.0...v0.27.0) (2027-01-02)
+
+
+### Features
+
+* open the exact text message that Kevin found something in ([#103](https://github.com/Kevin-the-llm/kevin-app/issues/103)) ([cee8c81](https://github.com/Kevin-the-llm/kevin-app/commit/cee8c81af503a871f3385498e1d917529111df6d))
+
 ## [0.26.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.25.0...v0.26.0) (2027-01-02)
 
 
