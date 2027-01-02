@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.25.0...v0.26.0) (2027-01-02)
+
+
+### Features
+
+* call a contact by name ([#100](https://github.com/Kevin-the-llm/kevin-app/issues/100)) ([53983f3](https://github.com/Kevin-the-llm/kevin-app/commit/53983f3d42dd36673ea40e780bfbe6537fe4142a))
+* show where Kevin found a reminder, and open it with a tap ([#101](https://github.com/Kevin-the-llm/kevin-app/issues/101)) ([3efca9f](https://github.com/Kevin-the-llm/kevin-app/commit/3efca9fe10e8999155487f1958772a73fc876d35))
+
 ## [0.25.0](https://github.com/Kevin-the-llm/kevin-app/compare/v0.24.0...v0.25.0) (2027-01-01)
 
 
