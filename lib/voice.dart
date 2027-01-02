@@ -30,6 +30,7 @@ import 'act_at_once.dart';
 import 'api.dart';
 import 'app_card.dart';
 import 'app_card_view.dart';
+import 'call_ask.dart';
 import 'home_chats.dart';
 import 'kevin_avatar.dart';
 import 'kevin_markdown.dart';
@@ -967,7 +968,11 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     // moment after the phone locks.
     final locked = await phoneLocked();
     if (!locked) return _ask(words, turn, look, silent: silent);
-    final safeAnswer = await _askLocked(words, turn, silent: silent);
+    // A call and the names in the contacts are for the owner only.
+    final isCall = nameToCall(words) != null;
+    final safeAnswer = isCall
+        ? null
+        : await _askLocked(words, turn, silent: silent);
     if (turn != _turn) return null;
     if (safeAnswer != null) return safeAnswer;
     const unlockWords = 'Unlock your phone, and I will do that.';
@@ -1066,9 +1071,9 @@ class _VoiceState extends State<VoiceScreen> with WidgetsBindingObserver {
     final files = look == null ? null : await _seen(look);
     if (turn != _turn) return null;
     if (files == null) {
-      // The weather, the clock or the house: about a second, without the
-      // model.
-      final said = await api.quick(words);
+      // A call, the weather, the clock or the house: about a second, without
+      // the model.
+      final said = await callAnswer(words) ?? await api.quick(words);
       if (turn != _turn) return null;
       if (said != null) {
         _reachedServer = true;

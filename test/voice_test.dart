@@ -13,6 +13,7 @@ import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/live_eye.dart';
 import 'package:kevin/main.dart';
 import 'package:kevin/music.dart';
+import 'package:kevin/phone_numbers.dart';
 import 'package:kevin/photo.dart';
 import 'package:kevin/screen_look.dart';
 import 'package:kevin/settings.dart';
@@ -523,6 +524,44 @@ void main() {
       await t.pumpAndSettle();
       expect(ran, [const MusicStep('cancel_alarm', '', 'next')]);
       expect(find.byType(VoiceScreen), findsNothing);
+    });
+
+    void haveSamInContacts() {
+      const sam = PhoneNumber(contactId: '1', name: 'Sam', number: '5550100');
+      final realReadPhoneBook = readPhoneBook;
+      readPhoneBook = () async => const PhoneBook([sam], canCall: true);
+      addTearDown(() => readPhoneBook = realReadPhoneBook);
+    }
+
+    testWidgets('a call starts when Kevin has said who he calls', (t) async {
+      final ran = recordSteps();
+      haveSamInContacts();
+      api.heardQueue.add('Call Sam');
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      expect(phone.played, ['Calling Sam.']);
+      expect(ran, isEmpty);
+      await phone.stopPlaying(); // the end of the sound
+      await t.pumpAndSettle();
+      expect(ran, [const MusicStep('call', '5550100')]);
+      expect(find.byType(VoiceScreen), findsNothing);
+      // The contacts stay on the phone: no server was asked.
+      expect(api.quickAsked, isEmpty);
+      expect(api.sent, isEmpty);
+    });
+
+    testWidgets('stopping Kevin while he says it stops the call', (t) async {
+      final ran = recordSteps();
+      haveSamInContacts();
+      api.heardQueue.add('Call Sam');
+      phone.hold = true;
+      await open(t);
+      await say(t);
+      await t.tap(find.byTooltip('Kevin'));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(phone.played, ['Calling Sam.']);
+      expect(ran, isEmpty);
     });
 
     testWidgets('a setting that did not change is never called done', (
@@ -1253,6 +1292,27 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
       expect(api.quickAsked, ['Unlock the door']);
       expect(phone.played, ['Reply to: Unlock the door']);
+    });
+
+    testWidgets('on a locked phone a call waits for the unlock', (t) async {
+      var reads = 0;
+      final realReadPhoneBook = readPhoneBook;
+      readPhoneBook = () async {
+        reads++;
+        return const PhoneBook([]);
+      };
+      addTearDown(() => readPhoneBook = realReadPhoneBook);
+      locked = true;
+      api.heardQueue.add('Call Sam');
+      await open(t);
+      await say(t);
+      expect(asked, 1);
+      expect(reads, 0);
+      expect(api.lockedSent, isEmpty);
+      locked = false;
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(reads, 1);
     });
 
     testWidgets('a server with no entry for a locked phone: every ask waits '

@@ -43,6 +43,9 @@ const _clockTools = {
   'cancel_timer',
 };
 
+/// The errand server's tools for the phone itself.
+const _phoneTools = {'control_phone', 'call_contact'};
+
 class ApiError implements Exception {
   ApiError(this.status, this.message, {this.hasReason = true});
   final int status;
@@ -97,7 +100,7 @@ class Conversation {
 /// What the errand server's quick door did (Api.quick): Kevin's answer, and
 /// "weather" or "home" (Home Assistant; "lights" from an older server).
 class QuickAnswer {
-  const QuickAnswer(this.text, this.kind, {this.form = ''});
+  const QuickAnswer(this.text, this.kind, {this.form = '', this.step});
   final String text;
   final String kind;
 
@@ -105,6 +108,10 @@ class QuickAnswer {
   /// ("clock"): the clock app's step (music.dart reads it). For the weather:
   /// the card (weather_card.dart reads it).
   final String form;
+
+  /// A step that the app made itself, and that no form from a server can ask
+  /// for: a call (call_ask.dart).
+  final MusicStep? step;
 
   /// Something Home Assistant did or answered ("home"; "lights" from an
   /// older server).
@@ -124,9 +131,9 @@ class QuickAnswer {
   /// none.
   List<MusicStep> get steps {
     if (kind != 'clock' && kind != 'phone') return const [];
-    final step = musicStep(form);
-    if (step == null) return const [];
-    return [step];
+    final onlyStep = step ?? musicStep(form);
+    if (onlyStep == null) return const [];
+    return [onlyStep];
   }
 }
 
@@ -219,7 +226,7 @@ class Message {
             ? 'maps'
             : _clockTools.contains(tool)
             ? 'clock'
-            : tool == 'control_phone'
+            : _phoneTools.contains(tool)
             ? 'phone'
             : tool == 'find_app'
             ? 'apps'

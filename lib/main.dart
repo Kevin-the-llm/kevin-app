@@ -21,6 +21,7 @@ import 'act_at_once.dart';
 import 'api.dart';
 import 'app_card_view.dart';
 import 'brief_screen.dart';
+import 'call_ask.dart';
 import 'day_answer.dart';
 import 'day_ask.dart';
 import 'day_copy.dart';
@@ -1032,10 +1033,11 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// Reads [text] out loud, one sentence after the other, like a talk does.
-  Future<void> _readAloud(String text) async {
+  /// False when the person stopped it.
+  Future<bool> _readAloud(String text) async {
     final turn = ++_spoken;
     final parts = sentences(text);
-    if (parts.isEmpty) return;
+    if (parts.isEmpty) return true;
     final speaker = _speaker ??= VoiceScreen.device();
     try {
       Future<Uint8List>? next = widget.api.say(parts[0]);
@@ -1043,9 +1045,9 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
         final sound = await next;
         next = i + 1 < parts.length ? widget.api.say(parts[i + 1]) : null;
         next?.ignore();
-        if (turn != _spoken || !mounted) return;
+        if (turn != _spoken || !mounted) return false;
         await speaker.play(sound);
-        if (turn != _spoken || !mounted) return;
+        if (turn != _spoken || !mounted) return false;
       }
     } catch (_) {
       if (turn == _spoken && mounted) {
@@ -1057,6 +1059,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       }
     }
+    return turn == _spoken;
   }
 
   /// What comes after a new answer: its steps for the clock and the phone's
@@ -1065,7 +1068,10 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     final problem = await runStepsBeforeSpeech(last.music);
     if (problem != null && mounted) setState(() => error = problem);
     // The answer says that it is done, so the problem is read in its place.
-    if (aloud && mounted) await _readAloud(problem ?? last.text);
+    if (aloud && mounted) {
+      final isHeard = await _readAloud(problem ?? last.text);
+      if (!isHeard && last.music.any((step) => step.calls)) return;
+    }
     if (last.music.isNotEmpty && mounted) {
       final no = await runStepsAfterSpeech(last.music);
       if (no != null && mounted) setState(() => error = no);
@@ -1463,7 +1469,7 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Does what [ask] wants from the clock app or the phone's settings, without
   /// the model. False when it is about something else.
   Future<bool> _usePhoneOffline(String ask) async {
-    final answer = quickClock(ask) ?? quickPhone(ask);
+    final answer = quickClock(ask) ?? quickPhone(ask) ?? await callAnswer(ask);
     if (answer == null) return false;
     final askedAt = DateTime.now();
     final problem = await runMusicSteps(answer.steps);
@@ -1598,11 +1604,12 @@ class _ChatState extends State<ChatScreen> with WidgetsBindingObserver {
     return null;
   }
 
-  /// Asks the errand server's quick door (Api.quick). When it did the ask,
-  /// shows the answer, saves both into this chat if the chat exists, reads
-  /// the answer out loud when that is on, and returns true.
+  /// Calls a contact (call_ask.dart), or asks the errand server's quick door
+  /// (Api.quick). When one of them did the ask, shows the answer, saves both
+  /// into this chat if the chat exists, reads the answer out loud when that is
+  /// on, and returns true.
   Future<bool> _quick(String text) async {
-    final said = await widget.api.quick(text);
+    final said = await callAnswer(text) ?? await widget.api.quick(text);
     if (said == null || !mounted) return false;
     final id = conversationId;
     final saved = id == null

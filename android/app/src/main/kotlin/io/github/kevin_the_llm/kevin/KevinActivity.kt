@@ -34,17 +34,19 @@ import kotlin.concurrent.thread
  * lib/music.dart): music in YouTube Music, directions in a maps app, an
  * app's page in a store (lib/app_card_view.dart), timers and alarms in the
  * clock app (PhoneClock.kt), the flashlight, Do Not Disturb and brightness
- * (PhoneSettings.kt), and the lock of the phone. Each call answers
+ * (PhoneSettings.kt), calls (PhoneContacts.kt), and the lock of the phone. Each call answers
  * null when it worked, or a short word for what went wrong. These answer with
  * data: "photo", with a photo from the camera or photos from the gallery,
- * "files" and "pdfPages", with files and pages (PhoneFiles.kt), and
- * "position", with where the phone is (PhonePosition.kt). */
+ * "files" and "pdfPages", with files and pages (PhoneFiles.kt), "position",
+ * with where the phone is (PhonePosition.kt), and "phoneBook" and "pickLine",
+ * with the contacts and the line that the person picked. */
 open class KevinActivity : FlutterActivity() {
     /* True while the person unlocks the phone for the panel. */
     protected var unlocking = false
 
     private val clock by lazy { PhoneClock(this) }
     private val settings by lazy { PhoneSettings(this) }
+    private val contacts by lazy { PhoneContacts(this) }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -62,6 +64,14 @@ open class KevinActivity : FlutterActivity() {
                         call.argument<Double>("longitude") ?: 0.0,
                         call.argument<String>("name") ?: ""))
                     "call" -> result.success(call(call.argument<String>("number") ?: ""))
+                    "phoneBook" -> phoneBook(result)
+                    "pickLine" -> contacts.pick(
+                        call.argument<String>("title") ?: "",
+                        call.argument<List<String>>("lines") ?: emptyList()) { result.success(it) }
+                    "callContact" -> result.success(
+                        contacts.call(call.argument<String>("number") ?: ""))
+                    "dialContact" -> result.success(
+                        contacts.dial(call.argument<String>("number") ?: ""))
                     "position" -> position(call.argument<Boolean>("mayAsk") ?: false, result)
                     "timer" -> clock.setTimer(
                         call.argument<Int>("seconds") ?: 0,
@@ -218,6 +228,46 @@ open class KevinActivity : FlutterActivity() {
             null
         } catch (e: ActivityNotFoundException) {
             "missing"
+        }
+    }
+
+    private var phoneBookWait: MethodChannel.Result? = null
+
+    /* The numbers in the contacts. Android asks the person the first time, and
+     * the answer to that comes in onRequestPermissionsResult. */
+    private fun phoneBook(result: MethodChannel.Result) {
+        if (!contacts.hasPhone()) {
+            result.success(null)
+            return
+        }
+        if (contacts.isAllowed()) {
+            sendPhoneBook(result)
+            return
+        }
+        phoneBookWait?.success(null)
+        phoneBookWait = result
+        requestPermissions(PhoneContacts.PERMISSIONS, ASK_CONTACTS)
+    }
+
+    private fun answerPhoneBook() {
+        val result = phoneBookWait ?: return
+        phoneBookWait = null
+        if (contacts.isAllowed()) {
+            sendPhoneBook(result)
+        } else {
+            result.success(mapOf("error" to "refused"))
+        }
+    }
+
+    private fun sendPhoneBook(result: MethodChannel.Result) {
+        thread {
+            val book = try {
+                contacts.read()
+            } catch (e: RuntimeException) {
+                Log.w("Kevin", "The contacts could not be read: ${e.javaClass.simpleName}")
+                null
+            }
+            runOnUiThread { result.success(book) }
         }
     }
 
@@ -493,6 +543,7 @@ open class KevinActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == ASK_POSITION) answerPosition()
+        if (requestCode == ASK_CONTACTS) answerPhoneBook()
         if (requestCode != ASK_CAMERA || photoWait == null) return
         val allowed = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         if (allowed) {
@@ -639,6 +690,7 @@ open class KevinActivity : FlutterActivity() {
         const val ASK_CAMERA = 4103
         const val ASK_POSITION = 4104
         const val PICK_FILES = 4105
+        const val ASK_CONTACTS = 4106
         const val MAX_SIDE = 2048
         const val MAX_PICK = 10
         // A live camera frame is smaller: it goes with every sentence.
