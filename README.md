@@ -116,6 +116,22 @@ Plain asks like these change something on the phone itself:
 
 This needs kevin-server 0.3.59, or offline Kevin.
 
+### Calling a contact
+
+"Call Sam", "call Sam's work phone" or "give Grandma a call" calls that person from
+your contacts. Kevin says who he calls first, and stopping him then stops the call.
+When several contacts or numbers fit, you pick one from a list. A contact's default
+number goes first, and then the only mobile number.
+
+At the first such ask, Android asks if Kevin may see your contacts and make calls.
+Without the second, he opens the phone app with the number in it. The app looks for
+the name itself, so your contacts never leave the phone. Only the ask and Kevin's
+answer, like "Calling Sam Smith, mobile", are kept in the chat.
+
+Asks in other words, like "could you ring my sister Anna?", need kevin-server 0.3.61.
+Kevin then opens the phone app with the number, and you start the call. On a locked
+phone all of this waits for the unlock.
+
 ### On a locked phone
 
 The assistant panel can open over the lock screen. While the phone is
@@ -129,7 +145,7 @@ locked, Kevin runs only asks that are safe for anyone holding the phone:
   dishwasher (`LOCKED_PHONE_ENTITIES` on the errand server)
 - plain chat with no tools, in a chat of its own
 
-For anything else (door locks, garage doors, alarm systems, errands,
+For anything else (calls, door locks, garage doors, alarm systems, errands,
 memories, to-dos) he asks for the unlock first, and nothing is done before
 it. The server decides, not the app. Plain wording works best here, like
 "turn off the kitchen lights": an ask that needs the chat model's tools waits

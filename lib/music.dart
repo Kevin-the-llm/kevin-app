@@ -1,7 +1,8 @@
 // Kevin plays music on this phone or tablet, in YouTube Music, starts
 // directions in Kevin Maps or Google Maps (a "navigate" step, device "maps"),
 // sets and cancels timers and alarms in the clock app (device "clock"), and
-// changes the flashlight, Do Not Disturb and the brightness (device "phone").
+// changes the flashlight, Do Not Disturb and the brightness, and calls a
+// contact (device "phone").
 //
 // The home server plays nothing. When a person asks for music, Kevin calls
 // a music tool on the server. The tool checks the request and answers with a
@@ -14,6 +15,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+
+import 'phone_numbers.dart';
 
 /// What the form may ask for.
 const musicActions = {
@@ -32,14 +35,26 @@ const _opensClock = {'cancel_alarm', 'change_alarm', 'cancel_timer'};
 
 const _phoneSettings = {'flashlight', 'do_not_disturb', 'brightness'};
 
+/// "call" starts a call to a number, "dial" opens the phone app with it. Both
+/// come only from the app itself (call_ask.dart). "call_contact" is what the
+/// chat model may ask for: it looks up a name, and the person starts the call.
+const _calls = {'call', 'dial', 'call_contact'};
+
+const _longestName = 80;
+
+const contactsRefused =
+    "I can't see your contacts yet. Allow Contacts for Kevin in your phone's "
+    'settings, then ask me again.';
+
 /// One thing for an app on this device (the music app, a maps app, the clock
 /// app), or for a setting of the phone.
 class MusicStep {
   const MusicStep(this.action, [this.search = '', this.mode = '']);
   final String action;
 
-  /// What to look for ("play"), where to go ("navigate"), or what a timer
-  /// or an alarm is for. For "change_alarm": its old time.
+  /// What to look for ("play"), where to go ("navigate"), what a timer or an
+  /// alarm is for, or the number or name to call. For "change_alarm": its old
+  /// time.
   final String search;
 
   /// How to travel, for "navigate": driving, walking, bicycling, two-wheeler.
@@ -50,7 +65,11 @@ class MusicStep {
 
   /// Another app comes to the front and makes sound, so a spoken talk ends.
   bool get starts =>
-      action == 'play' || action == 'resume' || action == 'navigate';
+      action == 'play' || action == 'resume' || action == 'navigate' || calls;
+
+  /// The phone app comes to the front. Stopping Kevin while he speaks stops
+  /// this too.
+  bool get calls => _calls.contains(action);
 
   /// The clock app comes to the front, so a spoken talk ends.
   bool get opensClock => _opensClock.contains(action);
@@ -105,9 +124,15 @@ MusicStep? _cancelStep(Map<dynamic, dynamic> form) {
   return null;
 }
 
-/// The step that changes a setting of the phone, or null.
+/// The step that changes a setting of the phone or looks up a contact, or
+/// null.
 MusicStep? _phoneStep(Map<dynamic, dynamic> form) {
   final setting = '${form['do']}';
+  if (setting == 'call_contact') {
+    final name = '${form['name'] ?? ''}'.trim();
+    if (name.isEmpty || name.length > _longestName) return null;
+    return MusicStep(setting, name);
+  }
   final value = '${form['value']}';
   if (setting == 'flashlight' || setting == 'do_not_disturb') {
     if (value != 'on' && value != 'off') return null;
@@ -213,6 +238,11 @@ Future<String?> _onDevice(MusicStep step) async {
       'do_not_disturb' => await _channel.invokeMethod<String>('doNotDisturb', {
         'isOn': step.mode == 'on',
       }),
+      'call' => await _channel.invokeMethod<String>('callContact', {
+        'number': step.search,
+      }),
+      'dial' => await _dial(step.search),
+      'call_contact' => await _findAndDial(step.search),
       'brightness' => await _channel.invokeMethod<String>('brightness', {
         'value': step.mode,
       }),
@@ -221,7 +251,9 @@ Future<String?> _onDevice(MusicStep step) async {
     if (_phoneSettings.contains(step.action)) {
       return settingProblem(step.action, no);
     }
+    if (step.action == 'call_contact') return no;
     final app = switch (step.action) {
+      'call' || 'dial' => 'A phone app',
       'navigate' => 'A maps app',
       'timer' || 'alarm' => 'A clock app',
       _ when step.opensClock => 'A clock app',
@@ -235,6 +267,27 @@ Future<String?> _onDevice(MusicStep step) async {
   } on PlatformException {
     return 'The music app did not answer.';
   }
+}
+
+Future<String?> _dial(String number) =>
+    _channel.invokeMethod<String>('dialContact', {'number': number});
+
+/// Opens the phone app with the number of the contact called [name]. Returns
+/// words for the person when it did not, or null.
+Future<String?> _findAndDial(String name) async {
+  final PhoneBook? book;
+  try {
+    book = await readPhoneBook();
+  } on ContactsRefused {
+    return contactsRefused;
+  }
+  if (book == null) return "This device can't call.";
+  final choice = await pickNumber(name, book);
+  if (!choice.found) return "I can't find $name in your contacts.";
+  final number = choice.picked;
+  if (number == null) return "Okay, I won't call anyone.";
+  final problem = await _dial(number.number);
+  return problem == null ? null : "I couldn't open the phone app.";
 }
 
 /// Cancels the alarm at a time like "7:0", or the next, all or only one.

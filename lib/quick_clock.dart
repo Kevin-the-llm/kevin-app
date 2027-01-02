@@ -100,8 +100,12 @@ String plainWords(String text) {
       .replaceAll(RegExp('[^a-z0-9: ]+'), ' ')
       .replaceAll(RegExp(' +'), ' ')
       .trim();
-  return plain.replaceFirst(_filler, '').replaceFirst(_politeEnd, '').trim();
+  return withoutPoliteWords(plain);
 }
+
+/// [plain] without "hey kevin can you please" in front and "thanks" behind.
+String withoutPoliteWords(String plain) =>
+    plain.replaceFirst(_filler, '').replaceFirst(_politeEnd, '').trim();
 
 /// 7, "seven" or "twenty five" as a number, or null.
 int? wordsAsNumber(String text) {
