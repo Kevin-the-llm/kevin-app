@@ -11,6 +11,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:kevin_shared_login/kevin_shared_login.dart';
 
 import 'api.dart';
+import 'found_in.dart';
 import 'home_ca.dart';
 import 'notifications.dart';
 import 'reminders.dart' show notificationId;
@@ -89,8 +90,10 @@ Future<void> _showQuestions(List<SavedMemory> memories) async {
     await phoneNotifications.show(
       id: notificationId(memory.name),
       title: 'Should I remember this?',
-      body: memory.content,
-      notificationDetails: questionDetails(memory.content),
+      body: withSource(memory.content, memory.source),
+      notificationDetails: questionDetails(
+        withSource(memory.content, memory.source),
+      ),
       payload: memory.name,
     );
     asked.add(memory.name);

@@ -21,6 +21,7 @@ import 'api.dart';
 import 'brief.dart';
 import 'brief_card.dart';
 import 'errands.dart';
+import 'found_in.dart';
 import 'found_task.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
@@ -547,6 +548,16 @@ class _TodayState extends State<TodayScreen> with WidgetsBindingObserver {
                                       ),
                                 const SizedBox(height: 8),
                                 Text(n.detail, style: text.titleMedium),
+                                if (fromWhere(n.source ?? '').isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    fromWhere(n.source!),
+                                    style: text.bodySmall?.copyWith(
+                                      color: k.soft,
+                                    ),
+                                  ),
+                                ],
+                                OpenFoundChip(n.link),
                               ],
                             ),
                           ),

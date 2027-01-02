@@ -265,9 +265,11 @@ open class KevinActivity : FlutterActivity() {
     }
 
     /* A link in an answer, after the person said yes to its address
-     * (lib/link.dart). Checked here again: only web pages open. */
+     * (lib/link.dart), or what Kevin read (lib/found_in.dart). That opens in
+     * its own app. Checked here again: besides those, only web pages open. */
     private fun web(address: String): String? {
         val uri = Uri.parse(address)
+        if (openInKevinApp(uri)) return null
         if (uri.scheme != "https" && uri.scheme != "http") return "bad"
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, uri)
@@ -276,6 +278,19 @@ open class KevinActivity : FlutterActivity() {
             null
         } catch (e: ActivityNotFoundException) {
             "missing"
+        }
+    }
+
+    /* False when it is not for a Kevin app, or that app is not on the phone. */
+    private fun openInKevinApp(uri: Uri): Boolean {
+        val intent = KevinItems.intentFor(uri) ?: return false
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        } catch (e: SecurityException) {
+            false
         }
     }
 

@@ -17,6 +17,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'api.dart';
+import 'found_in.dart';
 import 'notifications.dart';
 import 'shared_login.dart';
 import 'store.dart';
@@ -142,8 +143,9 @@ Future<bool> _setAlarms(List<Reminder> listed) async {
     await phoneNotifications.show(
       id: notificationId(reminder.id),
       title: 'Missed reminder',
-      body: reminder.text,
-      notificationDetails: _details(reminder.text),
+      body: withSource(reminder.text, reminder.source),
+      notificationDetails: _details(reminder),
+      payload: reminder.link,
     );
   }
   final isExact = await canRingOnTime();
@@ -160,15 +162,20 @@ Future<void> _setAlarm(Reminder reminder, {required bool isExact}) =>
       id: notificationId(reminder.id),
       scheduledDate: tz.TZDateTime.from(reminder.at, tz.UTC),
       title: 'Reminder',
-      body: reminder.text,
-      notificationDetails: _details(reminder.text),
+      body: withSource(reminder.text, reminder.source),
+      notificationDetails: _details(reminder),
+      payload: reminder.link,
       androidScheduleMode: isExact
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,
     );
 
-NotificationDetails _details(String text) =>
-    NotificationDetails(android: kevinNotification(_channel, text));
+NotificationDetails _details(Reminder reminder) => NotificationDetails(
+  android: kevinNotification(
+    _channel,
+    withSource(reminder.text, reminder.source),
+  ),
+);
 
 /// Remembers reminders that showed as a push, so neither an alarm nor the
 /// server's list brings them up again.

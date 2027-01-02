@@ -31,6 +31,14 @@ Uri? webAddress(String? link) {
 
 /// Shows where [link] goes and asks, then opens it in the browser.
 Future<void> openLink(BuildContext context, String? link) async {
+  // A chat in Kevin Texts is on this phone only: there is no site to show.
+  if (link != null && link.startsWith('kevintexts://')) {
+    final problem = await openInBrowser(Uri.parse(link));
+    if (problem != null && context.mounted) {
+      _tell(context, 'Kevin Texts is not on this phone.');
+    }
+    return;
+  }
   final address = webAddress(link);
   if (address == null) {
     _tell(context, 'Kevin can open only web links.');
