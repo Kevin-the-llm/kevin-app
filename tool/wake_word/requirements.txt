@@ -1,6 +1,6 @@
 ai-edge-litert==2.5.0
 keras==3.16.0
-numpy==2.5.5
+numpy==2.6.0
 onnxruntime==1.32.0
 piper-tts==1.9.2
 pyarrow==27.0.0
