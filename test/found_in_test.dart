@@ -35,6 +35,8 @@ void main() {
     expect(openWords('https://c.example.com/#/event/a-1/5'), 'Open the event');
     expect(openWords('https://t.example.com/#/task/a-1'), 'Open the task');
     expect(openWords('kevintexts://thread/7'), 'Open the chat');
+    const oneText = 'kevintexts://thread/7?text=s5&time=1799510400000';
+    expect(openWords(oneText), 'Open the text');
     for (final other in [null, '', 'https://example.com', 'm1', 'file:///a']) {
       expect(openWords(other), isNull);
     }
