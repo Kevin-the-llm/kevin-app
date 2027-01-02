@@ -2,7 +2,7 @@ ai-edge-litert==2.5.0
 keras==3.16.0
 numpy==2.5.5
 onnxruntime==1.32.0
-piper-tts==1.9.2
+piper-tts==1.9.3
 pyarrow==27.0.0
 pymicro-features==2.0.2
 scipy==1.18.1
