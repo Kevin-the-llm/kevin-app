@@ -226,8 +226,7 @@ bool get _inTest => Platform.environment.containsKey('FLUTTER_TEST');
 Future<void> startNudges(Api api) async {
   if (_inTest || !Platform.isAndroid || api is DemoApi) return;
   // First, so that a tap does not wait for the network.
-  await prepareNotifications(_channel);
-  await openSourceOfStart();
+  await _openTappedSource();
   if (await Store.nudgesOff()) return;
   await _listenForPushes(api);
   // A sign-out or "nudges off" during those calls wins.
@@ -247,6 +246,16 @@ Future<void> startNudges(Api api) async {
     await checkNudges();
   } catch (_) {
     // No network: the background check tries again.
+  }
+}
+
+/// Opens what Kevin read, when a tap on a notification started the app.
+Future<void> _openTappedSource() async {
+  try {
+    await prepareNotifications(_channel);
+    await openSourceOfStart();
+  } catch (_) {
+    // The app is open anyway, and the nudges must still start.
   }
 }
 
