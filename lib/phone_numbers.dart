@@ -203,20 +203,25 @@ Future<({bool found, PhoneNumber? picked})> pickNumber(
 const _accents = {
   'a': 'àáâãäåā',
   'c': 'çćč',
-  'e': 'èéêëēę',
+  'd': 'ďđ',
+  'e': 'èéêëēęě',
+  'g': 'ğ',
   'i': 'ìíîïī',
   'l': 'ł',
   'n': 'ñńň',
   'o': 'òóôõöøō',
-  's': 'śšş',
-  'u': 'ùúûüū',
+  'r': 'řŕ',
+  's': 'śšşș',
+  't': 'ťţț',
+  'u': 'ùúûüūů',
   'y': 'ýÿ',
   'z': 'źżž',
 };
 
 /// [text] in lower case, with "josé" as "jose".
 String withoutAccents(String text) {
-  var plain = text.toLowerCase();
+  // An accent can also be a character of its own after the letter.
+  var plain = text.toLowerCase().replaceAll(RegExp('[\u0300-\u036f]'), '');
   for (final MapEntry(key: letter, value: accented) in _accents.entries) {
     plain = plain.replaceAll(RegExp('[$accented]'), letter);
   }

@@ -23,7 +23,9 @@ const _notNames = {
 /// The name in a plain ask to call somebody, like "sam" or "sams work phone".
 /// Null for anything else.
 String? nameToCall(String ask) {
-  final words = plainWords(withoutAccents(ask));
+  // Not plainWords: it drops letters like "ж", and "call Анна Smith" must
+  // never become a call to another Smith.
+  final words = withoutPoliteWords(nameWords(ask));
   if (words.length > _longestAsk) return null;
   for (final pattern in _callPatterns) {
     final match = pattern.firstMatch(words);

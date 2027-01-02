@@ -36,6 +36,11 @@ void main() {
       'Hey Kevin, can you please call my mom?': 'mom',
       "call Sam's work phone": 'sams work phone',
       'Call José.': 'jose',
+      'Call Jose\u0301': 'jose',
+      'Call Jiří Novák': 'jiri novak',
+      'Call Анна, please': 'анна',
+      'Call Анна Smith': 'анна smith',
+      'Call 李 Wang': '李 wang',
       'give Grandma a call': 'grandma',
       'make a phone call to the dentist': 'dentist',
     };
@@ -96,6 +101,12 @@ void main() {
     expect(await callAnswer('Call the library'), isNull);
     readPhoneBook = () async => null; // a tablet
     expect(await callAnswer('Call Sam'), isNull);
+  });
+
+  test('a name in another alphabet never calls somebody else', () async {
+    haveContacts([sam]);
+    expect(await callAnswer('Call Анна Smith'), isNull);
+    expect(await callAnswer('Call 李 Smith'), isNull);
   });
 
   test('without the contacts Kevin says what to do', () async {
