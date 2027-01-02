@@ -30,7 +30,10 @@ String withSource(String text, String? source) {
 String? openWords(String? link) {
   final address = Uri.tryParse(link ?? '');
   if (address == null) return null;
-  if (address.scheme == 'kevintexts') return 'Open the chat';
+  if (address.scheme == 'kevintexts') {
+    final isOneText = address.queryParameters.containsKey('text');
+    return isOneText ? 'Open the text' : 'Open the chat';
+  }
   if (address.scheme != 'https') return null;
   final place = address.fragment;
   if (place.startsWith('/email/')) return 'Open the email';
