@@ -3,6 +3,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'found_in.dart';
+
 final phoneNotifications = FlutterLocalNotificationsPlugin();
 
 AndroidFlutterLocalNotificationsPlugin? androidNotifications() =>
@@ -21,9 +23,30 @@ Future<void> prepareNotifications(
     settings: const InitializationSettings(
       android: AndroidInitializationSettings('@drawable/ic_stat_kevin'),
     ),
+    onDidReceiveNotificationResponse: _openSource,
     onDidReceiveBackgroundNotificationResponse: onButton,
   );
   await androidNotifications()?.createNotificationChannel(channel);
+}
+
+bool _hasLookedAtStart = false;
+
+/// Opens the source of the notification that started the app, if one did.
+/// Android keeps naming it, so only the first call looks.
+Future<void> openSourceOfStart() async {
+  if (_hasLookedAtStart) return;
+  _hasLookedAtStart = true;
+  final start = await phoneNotifications.getNotificationAppLaunchDetails();
+  final tapped = start?.notificationResponse;
+  if (start?.didNotificationLaunchApp == true && tapped != null) {
+    await _openSource(tapped);
+  }
+}
+
+/// A tap on a notification opens what Kevin read. The payload of a question
+/// is a name and not a link, so there the app just opens.
+Future<void> _openSource(NotificationResponse tapped) async {
+  await openFound(tapped.payload);
 }
 
 /// How a notification with [text] is shown. Secret: the words can come from

@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'found_in.dart';
 import 'kevin_avatar.dart';
 import 'look.dart';
 import 'store.dart';
@@ -465,6 +466,12 @@ class _ActivityState extends _ListState<ActivityScreen, ActivityItem> {
               const SizedBox(height: 6),
               Text(a.detail, style: text.bodyMedium),
             ],
+            if (fromWhere(a.source ?? '').isNotEmpty)
+              Text(
+                fromWhere(a.source!),
+                style: text.bodySmall?.copyWith(color: k.soft),
+              ),
+            OpenFoundChip(a.link),
             if (button != null) ...[const SizedBox(height: 8), button],
           ],
         ),

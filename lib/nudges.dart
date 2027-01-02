@@ -65,12 +65,22 @@ class PushLogin {
 }
 
 class Nudge {
-  const Nudge(this.id, this.time, this.title, this.text, {this.reminderId});
+  const Nudge(
+    this.id,
+    this.time,
+    this.title,
+    this.text, {
+    this.reminderId,
+    this.link,
+  });
   final String id, title, text;
   final int time;
 
   /// The reminder this is about, if it is one.
   final String? reminderId;
+
+  /// Opens the item Kevin read it in, or null.
+  final String? link;
 }
 
 /// The messages in ntfy's poll answer: one JSON object per line. Only real
@@ -89,6 +99,7 @@ List<Nudge> parsePoll(String body) {
             withoutDirectionMarks('${m['title'] ?? 'Kevin'}'),
             withoutDirectionMarks('${m['message'] ?? ''}'),
             reminderId: _reminderIdIn(m['tags']),
+            link: m['click'] is String ? m['click'] as String : null,
           ),
         );
       }
@@ -162,6 +173,7 @@ Future<int> checkNudges() async {
         title: n.title,
         body: n.text,
         notificationDetails: NotificationDetails(android: nudgeDetails(n.text)),
+        payload: n.link,
       );
     }
     final newIds = [for (final n in news) n.id];
@@ -213,6 +225,8 @@ bool get _inTest => Platform.environment.containsKey('FLUTTER_TEST');
 /// once now. Every part may fail quietly; the app works the same without it.
 Future<void> startNudges(Api api) async {
   if (_inTest || !Platform.isAndroid || api is DemoApi) return;
+  // First, so that a tap does not wait for the network.
+  await _openTappedSource();
   if (await Store.nudgesOff()) return;
   await _listenForPushes(api);
   // A sign-out or "nudges off" during those calls wins.
@@ -232,6 +246,16 @@ Future<void> startNudges(Api api) async {
     await checkNudges();
   } catch (_) {
     // No network: the background check tries again.
+  }
+}
+
+/// Opens what Kevin read, when a tap on a notification started the app.
+Future<void> _openTappedSource() async {
+  try {
+    await prepareNotifications(_channel);
+    await openSourceOfStart();
+  } catch (_) {
+    // The app is open anyway, and the nudges must still start.
   }
 }
 

@@ -3,12 +3,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'found_in.dart';
 import 'look.dart';
-import 'memory.dart' show fromWhere;
 
 /// A to-do that waits for the person's yes.
 class FoundTask {
-  const FoundTask(this.id, this.title, {this.day, this.source = ''});
+  const FoundTask(this.id, this.title, {this.day, this.source = '', this.link});
   final String id;
   final String title;
 
@@ -17,6 +17,9 @@ class FoundTask {
 
   /// The app Kevin read it in, like "email".
   final String source;
+
+  /// Opens the item Kevin read it in, or null.
+  final String? link;
 
   /// Null when a part is missing.
   static FoundTask? from(dynamic json) {
@@ -28,6 +31,7 @@ class FoundTask {
       withoutDirectionMarks(title),
       day: DateTime.tryParse('${json['date']}'),
       source: '${json['source'] ?? ''}',
+      link: linkIn(json),
     );
   }
 
@@ -69,6 +73,7 @@ class FoundTaskCard extends StatelessWidget {
               ),
             ),
           ],
+          OpenFoundChip(task.link),
           const SizedBox(height: 12),
           Row(
             children: [

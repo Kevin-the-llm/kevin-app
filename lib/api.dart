@@ -340,13 +340,16 @@ class Errand {
 
 /// Something Kevin says at a set time ("remind me at 5").
 class Reminder {
-  Reminder(this.id, this.at, this.text, {this.source});
+  Reminder(this.id, this.at, this.text, {this.source, this.link});
   final String id;
   final DateTime at;
   final String text;
 
   /// The app Kevin read it in, like "email". Null when the person asked.
   final String? source;
+
+  /// Opens the item Kevin read it in, or null.
+  final String? link;
 
   /// Null when a part is missing or the time is not a time.
   static Reminder? from(dynamic json) {
@@ -360,6 +363,7 @@ class Reminder {
       at.toLocal(),
       withoutDirectionMarks(text),
       source: source is String ? source : null,
+      link: linkIn(json),
     );
   }
 }
@@ -374,6 +378,7 @@ class SavedMemory {
     this.isFromOthers = false,
     this.canChange = true,
     this.isShared = false,
+    this.link,
   });
   final String name;
   final String content;
@@ -393,6 +398,9 @@ class SavedMemory {
   /// True for a fact of the whole household.
   final bool isShared;
 
+  /// Opens the item Kevin read it in, or null.
+  final String? link;
+
   /// Null when a part is missing.
   static SavedMemory? from(dynamic json) {
     if (json is! Map) return null;
@@ -409,6 +417,7 @@ class SavedMemory {
       isFromOthers: writer == 'others',
       canChange: json['can_delete'] == true,
       isShared: json['shared'] == true,
+      link: linkIn(json),
     );
   }
 }
@@ -485,13 +494,32 @@ class Weather {
 }
 
 class ActivityItem {
-  ActivityItem(this.at, this.what, this.detail, {this.n});
+  ActivityItem(
+    this.at,
+    this.what,
+    this.detail, {
+    this.n,
+    this.source,
+    this.link,
+  });
   final DateTime? at;
 
   /// The row number on the server; needed to undo the row.
   final int? n;
   final String what;
   final String detail;
+
+  /// For a reminder Kevin set on his own: the app he read it in.
+  final String? source;
+
+  /// Opens that item, or the to-do he added. Null when there is none.
+  final String? link;
+}
+
+/// The link the server sends with what Kevin found, or null.
+String? linkIn(Map<dynamic, dynamic> json) {
+  final link = json['link'];
+  return link is String ? link : null;
 }
 
 /// True when LibreChat saved the reply as an error: newer versions keep
@@ -1773,6 +1801,8 @@ class Api {
             '${a['what']}',
             withoutDirectionMarks('${a['detail'] ?? ''}'),
             n: a['n'] is int ? a['n'] as int : null,
+            source: a['source'] is String ? a['source'] as String : null,
+            link: linkIn(a),
           ),
     ];
   }

@@ -5,6 +5,7 @@ import 'package:kevin/api.dart';
 import 'package:kevin/demo_api.dart';
 import 'package:kevin/kevin_avatar.dart';
 import 'package:kevin/main.dart';
+import 'package:kevin/found_in.dart';
 import 'package:kevin/memory.dart';
 import 'package:kevin/settings.dart';
 import 'package:kevin/today.dart';

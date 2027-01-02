@@ -8,6 +8,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'found_in.dart';
 import 'look.dart';
 import 'memory_questions.dart';
 import 'reminders.dart';
@@ -15,19 +16,6 @@ import 'store.dart';
 
 /// This app's name in the server's switches.
 const chatSource = 'chat';
-
-const _sourceNames = {
-  'chat': 'a chat',
-  'text': 'a text message',
-  'email': 'an email',
-  'calendar': 'the calendar',
-};
-
-/// "From an email", or nothing for an app this version does not know.
-String fromWhere(String source) {
-  final name = _sourceNames[source];
-  return name == null ? '' : 'From $name';
-}
 
 /// A fact that waits for the person's yes.
 class WaitingMemoryCard extends StatelessWidget {
@@ -63,6 +51,7 @@ class WaitingMemoryCard extends StatelessWidget {
               style: text.bodySmall?.copyWith(color: k.soft),
             ),
           ],
+          OpenFoundChip(memory.link),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -374,6 +363,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
           reminder.text,
           '${_when(reminder.at)}. ${fromWhere(reminder.source!)}',
           _reminderButtons(reminder),
+          link: reminder.link,
         ),
       _title('Saved'),
       Align(
@@ -387,6 +377,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
           memory.content,
           memory.isShared ? 'For the household' : fromWhere(memory.source),
           memory.canChange ? _changeButtons(memory) : null,
+          link: memory.link,
         ),
       if (held.isNotEmpty) _title('Kept away from Kevin'),
       for (final item in held)
@@ -438,7 +429,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
   );
 
   /// One thing with a small line under it, and maybe a button.
-  Widget _row(String words, String small, Widget? button) {
+  Widget _row(String words, String small, Widget? button, {String? link}) {
     final k = KevinColors.of(context);
     final text = Theme.of(context).textTheme;
     return SoftCard(
@@ -450,6 +441,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
             const SizedBox(height: 3),
             Text(small, style: text.bodySmall?.copyWith(color: k.soft)),
           ],
+          OpenFoundChip(link),
           if (button != null) ...[const SizedBox(height: 8), button],
         ],
       ),

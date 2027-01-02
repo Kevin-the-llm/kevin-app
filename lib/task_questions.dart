@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api.dart';
+import 'found_in.dart';
 import 'found_task.dart';
 import 'notifications.dart';
 import 'reminders.dart' show notificationId;
@@ -70,8 +71,10 @@ Future<void> _showQuestions(
     await phoneNotifications.show(
       id: notificationId(task.id),
       title: 'Add this task?',
-      body: task.title,
-      notificationDetails: taskQuestionDetails(task.title),
+      body: withSource(task.title, task.source),
+      notificationDetails: taskQuestionDetails(
+        withSource(task.title, task.source),
+      ),
       payload: task.id,
     );
     asked.add(task.id);
